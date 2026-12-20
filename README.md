@@ -11,21 +11,58 @@ Read [Upgrading](#upgrading) before reusing an existing database.
 
 ## Quick start
 
-From the repository root on a trusted development machine with Docker Compose,
-run the following commands.
+The v3 candidate is **unpublished**. To run this checkout now, use the
+[source build](#build-from-source). Once the candidate is public, choose
+**one** of the following methods on a trusted machine. They serve the dashboard
+and MCP on loopback port 8420. Existing users should [upgrade](#upgrading)
+with the same installation method and volume.
+
+### Docker
+
+Use Docker alone on Linux AMD64 or ARM64, including Docker Desktop on Apple
+Silicon. To choose your own initial password, add `--env-file .env` with a
+private file containing `MCP_ADMIN_PASSWORD`.
 
 ```bash
-docker compose up -d --build
-curl -i http://127.0.0.1:8420/healthz
+docker run -d --name dev-playbook \
+  -p 127.0.0.1:8420:3000 -e MCP_LOCAL_CONTAINER=true \
+  -v playbook-data:/data --restart unless-stopped \
+  ghcr.io/arockiaraj1994/dev-playbook:3.0.0-rc.1
 ```
 
-Check the `X-Dev-Playbook-Version` response header before configuring an editor.
-The image is built from the current checkout, including local edits. A clean
-checkout of the intended revision is the reproducible starting point.
+### Docker Compose
+
+Download just the Compose file into a dedicated directory. Review it and set
+any [optional settings](.env.example) in a private `.env` before startup.
+
+```bash
+mkdir -p dev-playbook && cd dev-playbook
+curl -fsSLO https://raw.githubusercontent.com/arockiaraj1994/dev-playbook/v3.0.0-rc.1/docker-compose.yml
+docker compose up -d --wait
+```
+
+Compose pins the matching image. Set `PLAYBOOK_IMAGE` in `.env` to override
+it with another published version or a full `ghcr.io/arockiaraj1994/dev-playbook@sha256:…`
+reference. Release candidates use exact tags. Stable releases also publish
+the major version and `latest` for the newest stable line.
+
+### Build from source
+
+From the repository root, use the contributor override to build the local
+checkout as `dev-playbook:local` without pulling the application image.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build --wait
+```
+
+### Connect
+
+Run `curl -i http://127.0.0.1:8420/healthz` once the server starts. Check
+the `X-Dev-Playbook-Version` response header before configuring an editor.
 
 1. Open the [dashboard](http://127.0.0.1:8420/dashboard/) and select **Sign in**.
    A new local store defaults to `admin` / `admin`. Set `MCP_ADMIN_PASSWORD`
-   in a private `.env` before first startup to choose a different password.
+   before first startup to choose a different password.
    The seed setting does not reset an existing password.
 2. Under **Standards**, select **New project**, use the target repository's
    basename and select its languages. Review the generated rules and scripts
@@ -37,7 +74,7 @@ checkout of the intended revision is the reproducible starting point.
 4. Before an edit, read the relevant language and pattern. Before reporting
    completion, run applicable checks locally and record their results.
 
-The Compose profile publishes on IPv4 loopback only. By default local tools
+These commands publish on IPv4 loopback only. By default local tools
 allow anonymous reads and creation. Dashboard authoring requires a signed-in
 admin even in this mode. Keep local mode on a trusted machine. A password
 alone does not enable MCP authentication.
@@ -47,7 +84,7 @@ alone does not enable MCP authentication.
 | Client | Connection | Setup |
 |---|---|---|
 | Codex and Streamable HTTP clients | `http://127.0.0.1:8420/mcp` | Register a Streamable HTTP server. The endpoint is stateless. |
-| Claude Code plugin | `http://localhost:8420/sse` | Start the server first. Load this checkout with `claude --plugin-dir ./plugins/dev-playbook`. See [plugin setup](plugins/dev-playbook/README.md). |
+| Claude Code plugin | `http://localhost:8420/sse` | Start the server first, then follow [plugin setup](plugins/dev-playbook/README.md). |
 | Legacy HTTP+SSE clients | `http://127.0.0.1:8420/sse` | Use an SSE connection. The server supplies the message endpoint. |
 | Local process clients | stdio | Use the command below with an absolute path to the checkout. No dashboard is started. |
 
@@ -318,8 +355,21 @@ at `/.well-known/oauth-protected-resource`. An expired or invalid token returns
 3. Update old clients to pass the approved preview ID. Remove stale duplicate
    registrations only after confirming their ownership. Verify reads, login,
    creation, a second startup and rollback against the copy.
-4. Rebuild using `docker compose up -d --build` from the desired revision,
-   then verify the version header, document counts and tool list. For rollback
+4. Check the active mount with
+   `docker inspect dev-playbook --format '{{range .Mounts}}{{.Name}} {{.Destination}}{{println}}{{end}}'`.
+   Compose normally prefixes `playbook-data` with its project name. A plain
+   `docker run` uses the literal name. Keep the original volume and project
+   name, including when switching from a Compose source build to GHCR.
+   Never use `docker compose down -v` during an upgrade.
+5. Replace the application container using your original method.
+   - **Compose** — Review the new release's Compose file in the same directory,
+     update any `PLAYBOOK_IMAGE` override, then run `docker compose pull dev-playbook`
+     and `docker compose up -d --wait`. Omit the build override to switch to GHCR.
+   - **Docker** — Pull the new image first, then run `docker stop dev-playbook`
+     and `docker rm dev-playbook`. Repeat the run command with the new image,
+     original environment and exact volume name.
+   - **Source** — Repeat the [build command](#build-from-source) at the desired revision.
+6. Verify the version header, document counts and tool list. For rollback
    stop writers, restore the original backup and use the prior image and
    configuration. Never downgrade a migrated volume in place.
 
