@@ -1,0 +1,6 @@
+# Contributor override. Keep the base project's network, volume and settings.
+services:
+  dev-playbook:
+    image: dev-playbook:local
+    build: .
+    pull_policy: build

@@ -10,6 +10,10 @@ changes after 1.0.0 will bump the **major**.
 
 ### Server 3.0.0rc1 and plugin 0.5.0-rc.1
 
+- Prepared GHCR distribution for Linux AMD64 and ARM64. Compose now pulls a
+  versioned image. Until publication, build this checkout with
+  `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build --wait`.
+  See [Upgrading](README.md#upgrading) before reusing existing volumes.
 - **Breaking change** — Scaffolding previews by default. Review the manifest
   with the owner and supply its `preview_id` with `dry_run=false` to create.
   Invalid arguments, stale previews and duplicate projects return MCP errors.

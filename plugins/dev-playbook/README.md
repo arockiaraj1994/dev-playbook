@@ -2,8 +2,8 @@
 
 The plugin connects to a separately running v3 Dev Playbook server over SSE.
 It includes two skills, a setup command and two Python 3 hooks. The default
-connection uses http://localhost:8420/sse. Run the server from a matching
-checkout with `docker compose up -d --build`.
+connection uses http://localhost:8420/sse. Follow the [server quick start](../../README.md#quick-start)
+for Docker, Compose or a matching source build.
 
 ## Install
 

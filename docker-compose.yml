@@ -1,6 +1,7 @@
 # dev-playbook - MCP rule server + dashboard.
 #
-#   docker compose up -d --build # works out of the box (admin/admin)
+#   docker compose up -d --wait  # published image (admin/admin)
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build --wait
 #   cp .env.example .env      # optional: override MCP_ADMIN_PASSWORD first
 #
 # Dashboard:  http://localhost:${MCP_PORT:-8420}/dashboard/
@@ -17,11 +18,8 @@
 
 services:
   dev-playbook:
-    # Build this checkout. Use --build after an upgrade to replace stale images.
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: dev-playbook:local
+    # Keep the version in sync with mcp/pyproject.toml. Allow digest pins.
+    image: "${PLAYBOOK_IMAGE:-ghcr.io/arockiaraj1994/dev-playbook:3.0.0-rc.1}"
     container_name: dev-playbook
     restart: unless-stopped
 
