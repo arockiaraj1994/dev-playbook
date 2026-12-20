@@ -384,3 +384,65 @@ def strip_frontmatter(body: str) -> str:
     if end == -1:
         return body.strip()
     return body[end + 4 :].strip()
+
+
+def bounded_excerpt(body: str, budget: int) -> tuple[str, bool]:
+    """Return complete Markdown blocks; prioritize shared rules on long documents.
+
+    Generated rules are single-line bullets with inline identifiers. Legacy and
+    hand-edited documents can contain paragraphs and multiline bullets.
+    """
+    text = strip_frontmatter(body)
+    if len(text) <= budget:
+        return text, False
+    blocks = []
+    for paragraph in text.split("\n\n"):
+        if paragraph.startswith("- ") and all(
+            line.startswith("- ") for line in paragraph.splitlines()
+        ):
+            blocks.extend(paragraph.splitlines())
+        else:
+            blocks.append(paragraph)
+
+    # Shared rules, including prohibitions, take precedence over language
+    # detail. Recognize the two security rules in older generated documents too.
+    def priority(block: str) -> int:
+        lower = block.lower()
+        if (
+            "no hardcoded secrets" in lower
+            or "sensitive data" in lower
+            or "base:no-sensitive" in lower
+        ):
+            return 0
+        if "`base:" in block:
+            return 1
+        if block.startswith("- "):
+            return 2
+        return 3
+
+    selected = []
+    length = 0
+    for block in sorted(blocks, key=priority):
+        if not block.strip() or block.startswith(("#", "|", "```")):
+            continue
+        extra = len(block) + (2 if selected else 0)
+        if length + extra <= budget:
+            selected.append(block)
+            length += extra
+    return "\n\n".join(selected), True
+
+
+def language_for_path(path: str) -> str | None:
+    return {
+        ".py": "python",
+        ".pyi": "python",
+        ".go": "go",
+        ".rs": "rust",
+        ".java": "java",
+        ".kt": "kotlin",
+        ".kts": "kotlin",
+        ".ts": "typescript",
+        ".tsx": "typescript",
+        ".mts": "typescript",
+        ".cts": "typescript",
+    }.get(Path(path).suffix.lower())

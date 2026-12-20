@@ -16,7 +16,7 @@ warnings denied in CI.
 | --- | --- | --- |
 | Format | rustfmt | `cargo fmt --all -- --check` |
 | Lint | clippy | `cargo clippy --all-targets -- -D warnings` |
-| Tests | cargo test | `cargo test --all-features` |
+| Tests | cargo test | `cargo test` with each required CI feature configuration |
 | Docs | rustdoc | `cargo doc --no-deps` |
 | Advisories | cargo-deny | `cargo deny check` |
 
@@ -34,8 +34,16 @@ Set the policy once, at the crate root, rather than per file:
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 ```
 
-Never blanket-`allow` at the crate root. An `#[allow]` sits on the smallest scope
-that needs it, with a comment saying why.
+For test-only unwraps, use the Clippy configuration (`clippy.toml`):
+
+```toml
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+```
+
+Keep the production lints enabled. On a toolchain without those options, a
+narrow `#[allow(clippy::unwrap_used, clippy::expect_used)]` on a test module or
+test function is acceptable, with a reason.
 
 ## Naming
 

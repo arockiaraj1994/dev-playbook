@@ -21,6 +21,7 @@ CSRF: All state-changing POST handlers validate the double-submit cookie.
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -637,6 +638,10 @@ def build_dashboard_routes(
 
     def _wizard_state(form) -> dict:
         """The selection so far, as carried between steps."""
+        try:
+            components = json.loads(str(form.get("components", "[]")))
+        except (ValueError, TypeError):
+            components = "invalid component JSON"
         return {
             "project": str(form.get("project", "")).strip(),
             "languages": [str(v) for v in form.getlist("language")],
@@ -648,6 +653,8 @@ def build_dashboard_routes(
             "language_rules": [str(v) for v in form.getlist("language_rule")],
             "git_rules": [str(v) for v in form.getlist("git_rule")],
             "workflows": [str(v) for v in form.getlist("workflow")],
+            "visited": [str(v) for v in form.getlist("visited")],
+            "components": components,
         }
 
     def _wizard_ctx(request: Request, key: str, state: dict, **extra) -> dict:
@@ -697,7 +704,7 @@ def build_dashboard_routes(
                     "title": rule.title,
                     "severity": rule.severity,
                     "locked": rule.locked,
-                    "rule_id": rule.local_id,
+                    "rule_id": rule.id,
                     "source": rule.source,
                     "body": rule.body,
                     "help": rule.help_text,
@@ -727,6 +734,8 @@ def build_dashboard_routes(
                 "language_rules": [],
                 "git_rules": [],
                 "workflows": [],
+                "visited": [],
+                "components": [],
             }
         return templates.TemplateResponse(
             request,
@@ -740,8 +749,12 @@ def build_dashboard_routes(
         errors = []
         if not scaffold_service.is_valid_project_name(state["project"]):
             errors.append("Project name must be letters, digits, dot, dash or underscore.")
-        if standards and state["project"] in await standards.list_projects():
-            errors.append(f"A project named '{state['project']}' already exists.")
+        from standards_store import conflicting_project
+
+        if standards:
+            conflict = conflicting_project(await standards.list_projects(), state["project"])
+            if conflict is not None:
+                errors.append(f"A project named '{conflict}' already exists or matches this name.")
         if not state["languages"]:
             errors.append("Select at least one language.")
         return errors
@@ -781,6 +794,18 @@ def build_dashboard_routes(
         if not errors:
             try:
                 base, languages = scaffold_service.resolve_packs(state["languages"])
+                if isinstance(state["components"], list):
+                    state["components"] = [
+                        c
+                        for c in state["components"]
+                        if not isinstance(c, dict) or c.get("language") in state["languages"]
+                    ]
+                state["components"] = scaffold_service.normalize_components(
+                    state["components"], state["languages"]
+                )
+                state["placeholders"] = scaffold_service.component_placeholders(
+                    state["placeholders"], state["components"], languages
+                )
             except scaffold_service.ScaffoldError as exc:
                 errors.append(str(exc))
         if not errors:
@@ -798,13 +823,18 @@ def build_dashboard_routes(
         if pack is None:
             return _not_found("Rule step", pack_id)
 
-        # First visit pre-ticks this pack's defaults; a return visit keeps what
-        # was chosen. Other packs' selections travel untouched in hidden fields.
-        selected = set(state["language_rules"])
-        if not selected & {r.id for r in pack.all_rules}:
-            selected |= pack.default_rule_ids() - {
+        # A removed pack loses only its own choices and visit marker. A retained
+        # pack can intentionally have no optional rules selected.
+        allowed = {r.id for p in packs.values() for r in p.all_rules}
+        state["visited"] = [v for v in state["visited"] if v in packs or v in ("git", "workflows")]
+        selected = set(state["language_rules"]) & allowed
+        own_ids = {r.id for r in pack.all_rules}
+        if pack.id not in state["visited"] and not selected & own_ids:
+            selected |= scaffold_service.default_component_rules(pack, state["components"]) - {
                 r.id for d in pack.rule_docs if d.doc == "git.md" for r in d.rules
             }
+        if pack.id not in state["visited"]:
+            state["visited"].append(pack.id)
         state["language_rules"] = sorted(selected)
 
         sections = _rule_sections(pack, git=False)
@@ -843,9 +873,11 @@ def build_dashboard_routes(
 
         base = scaffold_service.get_base()
         sections = _rule_sections(base, git=True)
-        if not state["git_rules"]:
+        if "git" not in state["visited"] and not state["git_rules"]:
             git_ids = {r.id for _, d in sections for r in d.rules}
             state["git_rules"] = sorted(base.default_rule_ids() & git_ids)
+        if "git" not in state["visited"]:
+            state["visited"].append("git")
         return templates.TemplateResponse(
             request,
             "wizard_rules.html",
@@ -876,8 +908,10 @@ def build_dashboard_routes(
         state = _wizard_state(form)
 
         base = scaffold_service.get_base()
-        if not state["workflows"]:
+        if "workflows" not in state["visited"] and not state["workflows"]:
             state["workflows"] = [w.id for w in base.workflows]
+        if "workflows" not in state["visited"]:
+            state["visited"].append("workflows")
         return templates.TemplateResponse(
             request,
             "wizard_workflows.html",
@@ -897,14 +931,24 @@ def build_dashboard_routes(
             return csrf_err
         state = _wizard_state(form)
 
+        from standards_store import conflicting_project
+
+        if (
+            standards
+            and conflicting_project(await standards.list_projects(), state["project"]) is not None
+        ):
+            return HTMLResponse(
+                "<h1>409 Conflict</h1><p>A matching project already exists.</p>", status_code=409
+            )
         try:
             base, languages = scaffold_service.resolve_packs(state["languages"])
-            documents = scaffold_service.preview(
+            result = scaffold_service.prepare(
                 state["languages"],
                 state["project"],
                 state["placeholders"],
                 set(state["language_rules"]) | set(state["git_rules"]),
                 set(state["workflows"]),
+                components=state["components"],
             )
         except scaffold_service.ScaffoldError as exc:
             return HTMLResponse(
@@ -920,7 +964,9 @@ def build_dashboard_routes(
                 state,
                 base=base,
                 languages=languages,
-                documents=documents,
+                documents=result.documents,
+                result=result,
+                repository_snippet=scaffold_service.repository_snippet(state["project"]),
                 # Edit links come from the sequence so they follow the selection.
                 rules_action=f"{_WIZARD_BASE}/rules/base",
                 workflows_action=f"{_WIZARD_BASE}/workflows",
@@ -935,7 +981,7 @@ def build_dashboard_routes(
         if not standards:
             return _not_found("Project", "")
         import scaffold_service
-        from standards_store import ProjectExists
+        from standards_store import ProjectExists, conflicting_project
 
         form = await request.form()
         csrf_err = _validate_csrf_or_403(request, form)
@@ -945,14 +991,23 @@ def build_dashboard_routes(
 
         principal = scope_principal(request.scope)
         try:
-            await scaffold_service.scaffold_project(
-                standards,
+            if conflicting_project(await standards.list_projects(), state["project"]) is not None:
+                raise ProjectExists(state["project"])
+            result = scaffold_service.prepare(
                 languages=state["languages"],
                 project=state["project"],
                 placeholders=state["placeholders"],
                 selected_rule_ids=set(state["language_rules"]) | set(state["git_rules"]),
                 workflow_ids=set(state["workflows"]),
-                actor=principal.user_name if principal else None,
+                components=state["components"],
+            )
+            if form.get("preview_id") != result.preview_id:
+                return HTMLResponse(
+                    "<h1>409 Conflict</h1><p>Missing or stale preview. Review the current selections before creating.</p>",
+                    status_code=409,
+                )
+            await scaffold_service.save(
+                standards, result, principal.user_name if principal else None
             )
         except ProjectExists:
             return HTMLResponse(

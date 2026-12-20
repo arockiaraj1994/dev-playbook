@@ -17,6 +17,7 @@
 <form method="post" action="/dashboard/standards/new-project/create">
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
   {{ wiz.carry(state) }}
+  <input type="hidden" name="preview_id" value="{{ result.preview_id }}">
 
   <div class="card" style="padding:1.25rem;margin-bottom:16px">
     <div class="review-head">
@@ -45,6 +46,11 @@
       <tr><th>Language &amp; shared rules</th><td>{{ state.language_rules | length }} selected</td></tr>
       <tr><th>Git rules</th><td>{{ state.git_rules | length }} selected</td></tr>
     </table>
+    <p>{{ result.rule_changes.effective | length }} effective rules, {{ result.rule_changes.locked | length }} locked.</p>
+    {% for label, ids in [('Removed defaults', result.rule_changes.removed), ('Added optional rules', result.rule_changes.added), ('Effective rules', result.rule_changes.effective), ('Locked rules', result.rule_changes.locked)] if ids %}
+    <details><summary>{{ label }} ({{ ids | length }})</summary><ul>{% for id in ids %}<li><code>{{ id }}</code></li>{% endfor %}</ul></details>
+    {% endfor %}
+    {% for warning in result.selection_warnings %}<p class="callout">{{ warning }}</p>{% endfor %}
   </div>
 
   <div class="card" style="padding:1.25rem;margin-bottom:16px">
@@ -74,12 +80,17 @@
     </table>
   </div>
 
-  {% for doc in documents if doc.relative_path.startswith('gates/scripts/') %}
+  {% for doc in documents %}
     <details class="card" style="margin-bottom:1rem;padding:1rem">
       <summary>Review {{ doc.relative_path }}</summary>
       <pre style="overflow:auto">{{ doc.content }}</pre>
     </details>
   {% endfor %}
+  <details class="card" style="margin-bottom:1rem;padding:1rem">
+    <summary>Review optional repository instruction snippet</summary>
+    <p class="se-hint">Review before adding to the existing root AGENTS.md, CLAUDE.md or Copilot instructions. Use the editor's path-specific instructions where needed. Project creation stores guidance in the database.</p>
+    <pre style="overflow:auto;white-space:pre-wrap">{{ repository_snippet }}</pre>
+  </details>
   <div class="wizard-nav">
     <button type="submit" class="btn btn-primary">Create {{ state.project }}</button>
     <button type="submit" class="btn btn-ghost"

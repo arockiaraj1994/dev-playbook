@@ -115,8 +115,20 @@ rules:
     severity: soft
     title: Don't use a data class when rules must hold
     body: >-
-      A `data class` exposes `copy`, which lets callers bypass the constructor and
-      build an invalid instance. Use a regular class when invariants matter.
+      Data class `copy` invokes the primary constructor and its `init` validation.
+      Use a regular class when construction and copying must be controlled
+      through a narrower public API.
+    help: >-
+      Primary-constructor validation is repeated by copy. A regular class is useful for controlling the copy API, not for making init validation run.
+    example:
+      lang: kotlin
+      bad: |
+        data class Quantity(val value: Int) // no validation
+      good: |
+        data class Quantity(val value: Int) {
+            init { require(value > 0) }
+        }
+        // Quantity(1).copy(value = 0) throws IllegalArgumentException
 
   - id: ap-sealed-when-without-exhaustive
     group: design

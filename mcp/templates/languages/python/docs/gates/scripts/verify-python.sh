@@ -1,24 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Verification gate for {{project}}.
-# Run from the project root: bash gates/scripts/verify-python.sh
-
-echo "=== [1/4] Format ==="
-uv run ruff format --check .
-
-echo "=== [2/4] Lint ==="
-uv run ruff check .
-
-echo "=== [3/4] Types ==="
-if [[ ! -d src || ! -d tests ]]; then
-    echo "No src/tests layout. Use the repository's type-check command." >&2
-    exit 2
+# Example verification gate for {{project}}. Confirm against CI before use.
+# Run from the Python component root. Pass the actual mypy source/test paths
+# as arguments if the repository does not use src/ and tests/.
+[[ -f pyproject.toml ]] || { echo "Pending: locate the Python project manifest." >&2; exit 2; }
+if [[ $# -eq 0 ]]; then
+    set -- src tests
 fi
-uv run mypy src tests
+for path in "$@"; do
+    [[ -e "$path" ]] || { echo "Pending: type-check path missing: $path" >&2; exit 2; }
+done
 
-echo "=== [4/4] Tests ==="
-uv run pytest
-
-echo ""
-echo "OK - all gates passed"
+runner=(uv run)
+if [[ -f uv.lock ]]; then
+    runner+=(--locked)
+fi
+"${runner[@]}" ruff format --check .
+"${runner[@]}" ruff check .
+"${runner[@]}" mypy --strict "$@"
+"${runner[@]}" pytest
+echo "OK - all listed gates passed"

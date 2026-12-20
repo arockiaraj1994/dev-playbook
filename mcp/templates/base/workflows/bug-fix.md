@@ -25,7 +25,7 @@ Re-read `guardrails.md`. If requirements are ambiguous, ask before writing code.
 
 ## Steps
 
-1. **Reproduce it first.** Do not start editing until you can trigger the bug on demand.
+1. **Reproduce it first.** Record commands, inputs, and observed results. For intermittent bugs, record attempts and isolate a controlled reproduction or report the blocker.
 2. **Write a failing test** that captures the bug. That test is the definition of the fix.
 3. **Find the root cause.** Trace back from the symptom; do not patch where it surfaces.
 4. **Fix the cause**, with the smallest change that makes the failing test pass.

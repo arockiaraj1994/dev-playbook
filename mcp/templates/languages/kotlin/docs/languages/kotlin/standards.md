@@ -6,7 +6,7 @@ tags: [kotlin, standards, style]
 
 # Kotlin standards - {{project}}
 
-Baseline: **Kotlin 2.1**, root package `{{package}}`. Where this document is
+Baseline: **Kotlin 2.1**, root package `{{kotlin_package}}`. Where this document is
 silent, the [official Kotlin coding
 conventions](https://kotlinlang.org/docs/coding-conventions.html) apply.
 
@@ -24,7 +24,7 @@ conventions](https://kotlinlang.org/docs/coding-conventions.html) apply.
 
 | Thing | Convention | Example |
 | --- | --- | --- |
-| Package | lowercase, no underscores | `{{package}}.domain` |
+| Package | lowercase, no underscores | `{{kotlin_package}}.domain` |
 | Class / interface | UpperCamelCase noun | `PaymentRequest` |
 | Function | lowerCamelCase verb phrase | `submitPayment` |
 | Property | lowerCamelCase noun | `accountId` |
@@ -40,7 +40,7 @@ implementation and no better name exists.
 - Prefer `val`; use `var` only where mutation is required.
 - Prefer expression bodies for functions that are a single expression.
 - Use `data class` for value carriers **without invariants**, and a regular class
-  when construction must be controlled - `copy` bypasses your constructor.
+  when construction must be controlled. A data class `copy` calls its primary constructor and runs its `init` validation; use a regular class when you must also control the public copying API.
 - Use `sealed interface` for a closed set of variants, and `when` as an
   expression so exhaustiveness is checked.
 - Use value classes for identifiers and units so the compiler distinguishes them.

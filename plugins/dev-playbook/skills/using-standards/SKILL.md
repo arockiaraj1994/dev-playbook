@@ -34,7 +34,7 @@ scoped names are what you call (prefix `mcp__plugin_dev-playbook_dev-playbook__`
 
 | Call | For |
 |---|---|
-| `playbook_get_guardrails(project)` | The always-on MUST / MUST NOT rules and git conventions. Read first. |
+| `playbook_get_guardrails(project)` | The always-on required and recommended rules and git conventions. Read first. |
 | `playbook_get_workflow(project, intent? \| name?)` | The workflow matching what you are about to do (by `intent`), or one by `name`. |
 | `playbook_get_standards(project, language)` | A language's standards, testing rules and anti-patterns. `language` is required. |
 | `playbook_get_patterns(project, name?, language?)` | Implementation patterns (repository, use-case, …); omit `name` to list them. |
@@ -47,16 +47,17 @@ scoped names are what you call (prefix `mcp__plugin_dev-playbook_dev-playbook__`
 
 1. **Read the guardrails first** - `playbook_get_guardrails(project)`. The
    SessionStart hook injects them too, but read them if the session is long.
-2. **Get the workflow for the task** - `playbook_get_workflow(project,
+2. **Get repository context** - `playbook_get_agents(project)`. Resolve the repository root even from a nested working directory, then read the closest local instructions for the changed path.
+3. **Get the workflow for the task** - `playbook_get_workflow(project,
    intent="...")`. `intent` is what you are actually about to do, in your own
    words ("fix the null pointer in OrderService", "add pagination to /orders"),
    so a vague intent gets you a vague workflow.
-3. **Read the relevant rules and patterns** - `playbook_get_standards(project,
+4. **Read the relevant rules and patterns** - `playbook_get_standards(project,
    language="...")` for the language you are touching, and
    `playbook_get_patterns(project)` for the shapes to follow. Follow suggested calls where present. Treat ambiguous matches as a reason to clarify and keep the selected repository fixed.
-4. **Search when a question is unanswered** - `playbook_find_standards(project,
+5. **Search when a question is unanswered** - `playbook_find_standards(project,
    query="error handling")`. With no `query`, use `next_offset` to page through the project.
-5. **Check your work against the definition of done** before you say you are
+6. **Check your work against the definition of done** before you say you are
    finished with `playbook_get_gates(project)`. Review each script and compare with local CI. Run applicable checks and report commands, results and skipped checks. A document read cannot verify code.
 
 ## First-time setup

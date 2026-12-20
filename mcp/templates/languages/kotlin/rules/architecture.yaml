@@ -1,17 +1,19 @@
 contributes_to: ARCHITECTURE.md
 section: Kotlin
 section_intro: |
-  Root package: `{{package}}`.
+  The following ports-and-adapters structure is an example for components that use or explicitly choose it. Preserve the confirmed layout of existing components.
+
+  Root package: `{{kotlin_package}}`.
 
   ### Modules
 
   | Package | Purpose |
   | --- | --- |
-  | `{{package}}.domain` | Domain model and business rules. Pure Kotlin. |
-  | `{{package}}.application` | Use cases orchestrating domain and ports. |
-  | `{{package}}.adapter.inbound` | Inbound adapters: handlers, listeners, CLI. |
-  | `{{package}}.adapter.outbound` | Outbound adapters: persistence, clients. |
-  | `{{package}}.di` | Wiring and configuration. |
+  | `{{kotlin_package}}.domain` | Domain model and business rules. Pure Kotlin. |
+  | `{{kotlin_package}}.application` | Use cases orchestrating domain and ports. |
+  | `{{kotlin_package}}.adapter.inbound` | Inbound adapters: handlers, listeners, CLI. |
+  | `{{kotlin_package}}.adapter.outbound` | Outbound adapters: persistence, clients. |
+  | `{{kotlin_package}}.di` | Wiring and configuration. |
 
   Fill this table in for the real module set before the first feature lands.
 section_outro: |
@@ -27,18 +29,17 @@ section_outro: |
 
   | New thing | Package |
   | --- | --- |
-  | Entity or value object | `{{package}}.domain` |
-  | Use case | `{{package}}.application` |
-  | Port interface | `{{package}}.application.port` |
-  | Handler or listener | `{{package}}.adapter.inbound` |
-  | Repository or client | `{{package}}.adapter.outbound` |
-  | Wiring | `{{package}}.di` |
+  | Entity or value object | `{{kotlin_package}}.domain` |
+  | Use case | `{{kotlin_package}}.application` |
+  | Port interface | `{{kotlin_package}}.application.port` |
+  | Handler or listener | `{{kotlin_package}}.adapter.inbound` |
+  | Repository or client | `{{kotlin_package}}.adapter.outbound` |
+  | Wiring | `{{kotlin_package}}.di` |
 
 rules:
   - id: domain-is-pure-kotlin
     group: dependency
     severity: hard
-    locked: true
     title: Keep frameworks out of the domain package
     body: >-
       `domain` must not import a persistence, serialization, HTTP or
@@ -48,7 +49,6 @@ rules:
   - id: dependencies-point-inward
     group: dependency
     severity: hard
-    locked: true
     title: Adapters may use the domain, never the reverse
     body: >-
       `adapter` may depend on `application`; `application` may depend on

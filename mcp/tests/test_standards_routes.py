@@ -351,7 +351,17 @@ def _walk_to_step(client, csrf, step: str, **overrides):
         "placeholder_package": overrides.get("package", "com.example.payments"),
     }
     data.update(overrides.get("extra", {}))
+    if step == "create":
+        data = _reviewed_state(client, data)
     return client.post(f"/dashboard/standards/new-project/{step}", data=data)
+
+
+def _reviewed_state(client, data):
+    response = client.post("/dashboard/standards/new-project/review", data=data)
+    assert response.status_code == 200, response.text
+    preview_id = re.search(r'name="preview_id" value="([^"]+)"', response.text)
+    assert preview_id
+    return {**data, "preview_id": preview_id.group(1)}
 
 
 # The rule steps are now one per pack: base, then each selected language.
@@ -618,15 +628,16 @@ async def test_wizard_create_forces_locked_rules_and_workflows(app_admin) -> Non
     client = _client(app)
     csrf = _login(client, "admin", "adminpw")
 
+    state = {
+        "_csrf": csrf,
+        "project": "forged",
+        "language": ["java"],
+        "placeholder_package": "com.example.forged",
+    }
+    assert client.post("/dashboard/standards/new-project/create", data=state).status_code == 409
     r = client.post(
         "/dashboard/standards/new-project/create",
-        data={
-            "_csrf": csrf,
-            "project": "forged",
-            "language": ["java"],
-            "placeholder_package": "com.example.forged",
-            # no language_rule, no git_rule, no workflow
-        },
+        data=_reviewed_state(client, state),
         follow_redirects=False,
     )
     assert r.status_code == 303
@@ -685,7 +696,11 @@ async def test_collapsed_categories_still_submit_their_rules(app_admin) -> None:
             if found:
                 state[field] = list(dict.fromkeys(found))
 
-    r = client.post("/dashboard/standards/new-project/create", data=state, follow_redirects=False)
+    r = client.post(
+        "/dashboard/standards/new-project/create",
+        data=_reviewed_state(client, state),
+        follow_redirects=False,
+    )
     assert r.status_code == 303
 
     # source_rule_ids records exactly which rules produced each document, so
@@ -854,3 +869,104 @@ async def test_file_api_version_conflict_returns_409(app_admin) -> None:
     )
     assert r.status_code == 409
     assert r.json()["error"] == "version_conflict"
+
+
+async def test_review_edit_preserves_choices_and_reconciles_languages(app_admin):
+    app, _ = app_admin
+    client = _client(app)
+    csrf = _login(client, "admin", "adminpw")
+    data = {
+        "_csrf": csrf,
+        "project": "draft",
+        "language": ["python", "go"],
+        "placeholder_python_package": "service",
+        "placeholder_module": "example.org/service",
+        "language_rule": ["python:annotate-every-function", "go:handle-every-error"],
+        "git_rule": ["base:conventional-commits"],
+        "workflow": ["bug-fix"],
+        "visited": ["base", "python", "go", "git", "workflows"],
+    }
+    reviewed = _reviewed_state(client, data)
+    edit = client.post("/dashboard/standards/new-project", data=reviewed)
+    assert edit.status_code == 200
+    for field, value in (
+        ("language_rule", "python:annotate-every-function"),
+        ("git_rule", "base:conventional-commits"),
+        ("workflow", "bug-fix"),
+        ("visited", "python"),
+    ):
+        assert f'name="{field}" value="{value}"' in edit.text
+
+    data.update(project="renamed", language=["python", "rust"], placeholder_crate="service")
+    shared = client.post("/dashboard/standards/new-project/rules/base", data=data)
+    assert shared.status_code == 200
+    assert 'name="language_rule" value="go:handle-every-error"' not in shared.text
+    assert 'name="language_rule" value="python:annotate-every-function"' in shared.text
+    assert 'name="visited" value="go"' not in shared.text
+    python = client.post("/dashboard/standards/new-project/rules/python", data=data)
+    assert python.status_code == 200
+    assert not re.search(
+        r'name="language_rule" value="python:dod-mypy-strict"[^>]*checked', python.text
+    )
+    rust = client.post("/dashboard/standards/new-project/rules/rust", data=data)
+    assert rust.status_code == 200
+    assert re.search(
+        r'name="language_rule" value="rust:handle-every-result"[^>]*checked', rust.text
+    )
+
+
+async def test_review_rejects_stale_preview_and_normalized_collision(app_admin):
+    app, standards = app_admin
+    client = _client(app)
+    csrf = _login(client, "admin", "adminpw")
+    state = {"_csrf": csrf, "project": "my-trip", "language": ["typescript"]}
+    reviewed = _reviewed_state(client, state)
+    stale = client.post(
+        "/dashboard/standards/new-project/create", data={**reviewed, "project": "changed"}
+    )
+    assert stale.status_code == 409
+    assert "changed" not in await standards.list_projects()
+    created = client.post(
+        "/dashboard/standards/new-project/create", data=reviewed, follow_redirects=False
+    )
+    assert created.status_code == 303
+    conflict = client.post(
+        "/dashboard/standards/new-project/rules/base", data={**state, "project": "My_Trip"}
+    )
+    assert conflict.status_code == 400
+    assert "already exists" in conflict.text
+    assert "My_Trip" not in await standards.list_projects()
+
+
+async def test_wizard_reviews_component_evidence_and_binds_it_to_preview(app_admin):
+    app, standards = app_admin
+    client = _client(app)
+    csrf = _login(client, "admin", "adminpw")
+    component = {
+        "language": "python",
+        "root": "services/api",
+        "manifest": "services/api/pyproject.toml",
+        "package": "api",
+        "layout_notes": "flat modules",
+        "fast_test": "uv run pytest tests",
+        "fast_evidence": "found in CI",
+        "fast_reference": ".github/workflows/ci.yml",
+    }
+    data = {
+        "_csrf": csrf,
+        "project": "component-example",
+        "language": ["python"],
+        "components": json.dumps([component]),
+    }
+    assert client.post("/dashboard/standards/new-project/rules/base", data=data).status_code == 200
+    response = client.post("/dashboard/standards/new-project/review", data=data)
+    assert response.status_code == 200
+    assert "services/api/pyproject.toml" in response.text and "uv run pytest tests" in response.text
+    reviewed = _reviewed_state(client, data)
+    component["fast_test"] = "uv run pytest changed"
+    stale = client.post(
+        "/dashboard/standards/new-project/create",
+        data={**reviewed, "components": json.dumps([component])},
+    )
+    assert stale.status_code == 409
+    assert "component-example" not in await standards.list_projects()

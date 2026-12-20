@@ -12,9 +12,9 @@ and outbound ports.
 ## Structure
 
 ```
-{{package}}/application/SubmitPayment.java          <- the use case
-{{package}}/application/port/PaymentGateway.java    <- outbound port it needs
-{{package}}/adapter/out/AcmePaymentGateway.java     <- implements the port
+{{java_package}}/application/SubmitPayment.java          <- the use case
+{{java_package}}/application/port/PaymentGateway.java    <- outbound port it needs
+{{java_package}}/adapter/out/AcmePaymentGateway.java     <- implements the port
 ```
 
 ## Canonical example

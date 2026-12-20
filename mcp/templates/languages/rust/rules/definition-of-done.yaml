@@ -13,10 +13,20 @@ rules:
   - id: dod-tests-all-features
     group: mechanical
     severity: hard
-    title: Tests pass with all features enabled
+    title: Tests pass for each required feature configuration
     body: >-
-      `cargo test --all-features` is green. A feature-gated path that nobody
-      compiles is a path nobody tests.
+      Run the repository's required CI feature configurations separately when
+      features conflict. Report each command and result; unrun configurations
+      remain unverified.
+    help: >-
+      Some Cargo features are mutually exclusive. The required CI matrix should cover each supported configuration independently.
+    example:
+      lang: bash
+      bad: |
+        cargo test --all-features # conflicting features
+      good: |
+        cargo test --no-default-features --features client
+        cargo test --no-default-features --features server
 
   - id: dod-public-items-documented
     group: correctness

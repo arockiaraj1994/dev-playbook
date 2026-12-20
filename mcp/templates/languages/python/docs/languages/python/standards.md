@@ -22,7 +22,7 @@ that can disagree with it:
 | Environment and locking | uv | `uv sync` |
 | Format | ruff format | `ruff format .` |
 | Lint | ruff check | `ruff check .` |
-| Types | mypy | `mypy src tests` |
+| Types | mypy | `uv run --locked mypy --strict <confirmed paths>` |
 | Tests | pytest | `pytest` |
 | Dependency audit | pip-audit | `uv run pip-audit` |
 
@@ -31,7 +31,8 @@ needs reformatting, and the reverse order leaves the tree dirty.
 
 ## Project layout
 
-The `src/` layout is not decoration. Without it, `import {{python_package}}`
+Keep the confirmed layout of an existing component. For a new component choosing
+the `src/` layout, the layout helps keep imports honest. Without it, `import {{python_package}}`
 resolves to the working directory, so the tests exercise the source tree rather
 than the installed package and a missing entry in `pyproject.toml` goes unnoticed
 until release.
