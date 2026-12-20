@@ -113,6 +113,18 @@ class FileRow:
     updated_by: str | None
 
 
+def normalize_project_name(name: str) -> str:
+    """Compare repository names case- and separator-insensitively."""
+    return "".join(c for c in name.lower() if c not in "-_. ")
+
+
+def conflicting_project(names: list[str], project: str) -> str | None:
+    return next(
+        (name for name in names if normalize_project_name(name) == normalize_project_name(project)),
+        None,
+    )
+
+
 class ProjectExists(Exception):
     """Raised when scaffolding would overwrite an existing project."""
 
@@ -505,10 +517,8 @@ class StandardsStore:
         with _connect(self._path) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                exists = conn.execute(
-                    "SELECT 1 FROM standards_projects WHERE name = ?", (project,)
-                ).fetchone()
-                if exists is not None:
+                names = [row[0] for row in conn.execute("SELECT name FROM standards_projects")]
+                if conflicting_project(names, project) is not None:
                     raise ProjectExists(project)
 
                 conn.execute(
