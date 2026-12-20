@@ -11,10 +11,10 @@ them before you write code, not after.
 
 ## The `project` argument is the workspace directory name
 
-Every dev-playbook tool takes a `project`. Getting it wrong returns another
+Every tool except `playbook_list_templates` takes a `project`. Getting it wrong returns another
 team's standards, which is worse than returning nothing.
 
-1. **`project` is the basename of the current workspace directory.** Working in
+1. **`project` is the basename of the target repository root.** Working in
    `/home/you/code/NexRe` → `project="NexRe"`. Working in
    `/home/you/code/billing-api` → `project="billing-api"`. Matching is
    case-insensitive, so `nexre` and `NexRe` both resolve.
@@ -37,7 +37,7 @@ scoped names are what you call (prefix `mcp__plugin_dev-playbook_dev-playbook__`
 | `playbook_get_guardrails(project)` | The always-on MUST / MUST NOT rules and git conventions. Read first. |
 | `playbook_get_workflow(project, intent? \| name?)` | The workflow matching what you are about to do (by `intent`), or one by `name`. |
 | `playbook_get_standards(project, language)` | A language's standards, testing rules and anti-patterns. `language` is required. |
-| `playbook_get_patterns(project, name?)` | Implementation patterns (repository, use-case, …); omit `name` to list them. |
+| `playbook_get_patterns(project, name?, language?)` | Implementation patterns (repository, use-case, …); omit `name` to list them. |
 | `playbook_get_agents(project)` | AGENTS.md, ARCHITECTURE.md and the glossary - identity, precedence, context. |
 | `playbook_get_gates(project, language?)` | The definition of done and the verify scripts. Read before you call a change done. |
 | `playbook_find_standards(project, query?, type?, top_k?)` | Search everything, or list it when given no query. |
@@ -53,24 +53,20 @@ scoped names are what you call (prefix `mcp__plugin_dev-playbook_dev-playbook__`
    so a vague intent gets you a vague workflow.
 3. **Read the relevant rules and patterns** - `playbook_get_standards(project,
    language="...")` for the language you are touching, and
-   `playbook_get_patterns(project)` for the shapes to follow. Every response
-   ends with a Next Calls section written as literal calls - follow those rather
-   than guessing.
+   `playbook_get_patterns(project)` for the shapes to follow. Follow suggested calls where present. Treat ambiguous matches as a reason to clarify and keep the selected repository fixed.
 4. **Search when a question is unanswered** - `playbook_find_standards(project,
-   query="error handling")`. With no `query` it lists the whole project.
+   query="error handling")`. With no `query`, use `next_offset` to page through the project.
 5. **Check your work against the definition of done** before you say you are
-   finished: `playbook_get_gates(project)`.
+   finished with `playbook_get_gates(project)`. Review each script and compare with local CI. Run applicable checks and report commands, results and skipped checks. A document read cannot verify code.
 
 ## First-time setup
 
 If the tools are not connected, or this repo has never been set up, run
-`/dev-playbook-init` - it connects the MCP server (a locally-run Docker server by
-default), configures the global CLAUDE.md, and scaffolds this repo's standards if
-it has none.
+`/dev-playbook:dev-playbook-init` - it checks the bundled MCP connection and offers optional global instructions. Scaffolding requires an approved preview.
 
 ## When there are no standards yet
 
 The tools will tell you the project is unknown and name the projects that do
 exist. Do not fall back to one of those. Offer to configure it: run
-`/dev-playbook-init` (which scaffolds when missing), or scaffold directly with
+`/dev-playbook:dev-playbook-init` (which scaffolds when missing), or scaffold directly with
 `/dev-playbook:scaffold-standards`.

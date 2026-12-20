@@ -1,0 +1,9 @@
+body { display: block; overflow: auto; height: auto; padding: 24px 12px; }
+.consent { max-width: 520px; margin: 4vh auto; padding: clamp(20px,5vw,36px); border: 1px solid var(--border); border-radius: 16px; background: var(--surface); line-height: 1.55; overflow-wrap: anywhere; }
+.consent header { color: var(--text-muted); font-weight: 600; }
+.consent h1 { font-size: 24px; line-height: 1.2; margin: 16px 0; }
+.consent h2 { font-size: 17px; margin-top: 24px; }
+.consent dt { color: var(--text-muted); font-size: 12px; margin-top: 12px; }
+.consent dd { font-family: monospace; margin: 0; }
+.consent ul { margin: 10px 0 18px; padding-left: 20px; }
+.consent form { display: flex; justify-content: space-between; margin-top: 24px; gap: 12px; flex-wrap: wrap; }

@@ -69,8 +69,39 @@ async def test_dry_run_writes_nothing(store: StandardsStore):
     assert await store.list_projects() == []
 
 
+async def approve(store: StandardsStore, **args):
+    preview, ctx = await call(store, **args)
+    if ctx.status == "error":
+        return preview, ctx
+    assert "Nothing was written" in preview
+    return await call(store, **args, dry_run=False, preview_id=ctx.preview_id)
+
+
+async def test_safe_defaults_and_stale_approval(store):
+    args = dict(project="billing", languages=["java"], placeholders=JAVA)
+    preview, ctx = await call(store, **args)
+    assert "Nothing was written" in preview
+    assert "com.acme.billing" in preview and "./gradlew" in preview
+    for extra in (
+        {"dryRun": True},
+        {"dry_run": False},
+        {"dry_run": "false"},
+        {"dry_run": False, "preview_id": ctx.preview_id, "project": "other"},
+        {"dry_run": False, "preview_id": ctx.preview_id, "placeholders": {"package": "changed"}},
+        {"project": "bad name"},
+        {"workflow_ids": ["typo"]},
+    ):
+        _, failure = await call(store, **(args | extra))
+        assert failure.status == "error"
+        assert await store.list_projects() == []
+    _, created = await call(store, **args, dry_run=False, preview_id=ctx.preview_id)
+    assert created.status == "ok"
+    _, replay = await call(store, **args, dry_run=False, preview_id=ctx.preview_id)
+    assert replay.status == "error"
+
+
 async def test_scaffold_creates_the_project(store: StandardsStore):
-    body, ctx = await call(store, project="billing", languages=["java"], placeholders=JAVA)
+    body, ctx = await approve(store, project="billing", languages=["java"], placeholders=JAVA)
     assert ctx.status == "ok"
     assert "Created standards project 'billing'" in body
     assert await store.list_projects() == ["billing"]
@@ -82,7 +113,7 @@ async def test_scaffold_creates_the_project(store: StandardsStore):
 async def test_scaffold_records_the_caller_as_actor(store: StandardsStore):
     token = principal_var.set(Principal(user_id="u1", user_name="alice", role="admin"))
     try:
-        await call(store, project="billing", languages=["java"], placeholders=JAVA)
+        await approve(store, project="billing", languages=["java"], placeholders=JAVA)
     finally:
         principal_var.reset(token)
     row = await store.get_file("billing", "guardrails.md")
@@ -91,7 +122,7 @@ async def test_scaffold_records_the_caller_as_actor(store: StandardsStore):
 
 async def test_two_languages_share_one_guardrails_document(store: StandardsStore):
     """Language packs contribute into base-owned docs rather than each writing one."""
-    await call(
+    await approve(
         store,
         project="poly",
         languages=["java", "typescript"],
@@ -104,7 +135,7 @@ async def test_two_languages_share_one_guardrails_document(store: StandardsStore
 
 
 async def test_placeholder_value_reaches_the_documents(store: StandardsStore):
-    await call(store, project="billing", languages=["java"], placeholders=JAVA)
+    await approve(store, project="billing", languages=["java"], placeholders=JAVA)
     bodies = " ".join(f.body for f in await store.list_files("billing"))
     assert "com.acme.billing" in bodies
     assert "{{package}}" not in bodies
@@ -158,10 +189,10 @@ async def test_unknown_rule_ids_are_rejected_with_the_namespace_hint(store: Stan
 
 
 async def test_existing_project_is_refused_not_merged(store: StandardsStore):
-    await call(store, project="billing", languages=["java"], placeholders=JAVA)
+    await approve(store, project="billing", languages=["java"], placeholders=JAVA)
     before = {f.relative_path: f.version for f in await store.list_files("billing")}
 
-    body, ctx = await call(store, project="billing", languages=["java"], placeholders=JAVA)
+    body, ctx = await approve(store, project="billing", languages=["java"], placeholders=JAVA)
     assert ctx.status == "error"
     assert "already exists" in body
     assert "never merges" in body
@@ -180,7 +211,7 @@ async def test_auth_off_allows_the_local_operator(store: StandardsStore):
     """With auth off every principal is role=user, so an admin gate would lock
     the tool out of the default local config entirely."""
     POLICY.auth_enabled = False
-    _body, ctx = await call(store, project="billing", languages=["java"], placeholders=JAVA)
+    _body, ctx = await approve(store, project="billing", languages=["java"], placeholders=JAVA)
     assert ctx.status == "ok"
 
 
@@ -200,7 +231,7 @@ async def test_auth_on_allows_an_admin(store: StandardsStore):
     POLICY.auth_enabled = True
     token = principal_var.set(Principal(user_id="u1", user_name="root", role="admin"))
     try:
-        _body, ctx = await call(store, project="billing", languages=["java"], placeholders=JAVA)
+        _body, ctx = await approve(store, project="billing", languages=["java"], placeholders=JAVA)
     finally:
         principal_var.reset(token)
     assert ctx.status == "ok"
@@ -242,7 +273,7 @@ async def test_tool_and_service_produce_identical_stores(tmp_path: Path):
     store ever differs from the service's, the shared-service claim is false."""
     via_tool = StandardsStore(tmp_path / "tool.db")
     await via_tool.init()
-    await call(via_tool, project="billing", languages=["java"], placeholders=JAVA)
+    await approve(via_tool, project="billing", languages=["java"], placeholders=JAVA)
 
     via_wizard = StandardsStore(tmp_path / "wizard.db")
     await via_wizard.init()

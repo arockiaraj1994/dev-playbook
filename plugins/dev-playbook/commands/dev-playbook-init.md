@@ -1,63 +1,32 @@
 ---
 name: dev-playbook-init
-description: Set up dev-playbook for this repo - connect the MCP server, check/create its standards project, update the global CLAUDE.md, and turn on the edit gate.
-argument-hint: "[server-url]"
+description: Verify the configured server, preview this repository's standards and enable optional global guidance.
 ---
 
-# Set up dev-playbook for this repository
+# Set up Dev Playbook
 
-You are running `/dev-playbook-init`. Configure dev-playbook for the current repo, in order, then
-report what you did. The helper below writes outside the repo (global CLAUDE.md, user MCP config,
-marker files) - it runs through the normal permission prompts, so let the user approve them.
-
-## 0. Inputs
-- **project** = the basename of the current working directory (e.g. `/home/me/code/billing-api` →
-  `billing-api`). dev-playbook keys every standard by this name.
-- **server URL** = `$ARGUMENTS` if the user passed one, otherwise the default
-  `http://localhost:8420/sse` - a dev-playbook server the user runs locally via Docker. If they gave
-  a bare host like `http://localhost:8420`, append `/sse`.
-
-## 1. Configure MCP + CLAUDE.md + edit gate
-Run the helper (it registers the MCP at user scope, updates the global CLAUDE.md idempotently, and
-arms the edit gate):
-
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dp_init.py" --server-url "<server-url>"
-```
-
-Add `--token "<token>"` only for a shared/team server that has auth on. Show the user the JSON
-summary. If it reports the `claude` CLI is missing, relay the one-line command it prints so they can
-register the MCP themselves.
-
-The plugin also bundles the MCP over SSE, so the tools work immediately; the user-scope entry this
-wrote makes `dev-playbook` appear in `claude mcp list` and in other projects. If the playbook tools
-now show up twice, that is the two registrations - the user can drop the user-scope one with
-`claude mcp remove --scope user dev-playbook`.
-
-## 2. Verify the server is reachable
-Call `playbook_find_standards(project="<project>")` with no query.
-- **Not connected / tools not loaded** → tell the user to (a) start the server: `docker compose up -d`
-  in the dev-playbook repo (serves port 8420), and (b) restart Claude Code so the freshly-registered
-  MCP loads, then re-run `/dev-playbook-init`. Stop here.
-- **Returns the project's document list** → the project already exists. Skip to step 4.
-- **Returns "no standards project named ..." steering** → it does not exist yet. Go to step 3.
-
-## 3. Create the standards project (only if missing)
-Follow the `scaffold-standards` skill: detect the repo's languages from build markers, call
-`playbook_list_templates()`, fill placeholders from the real source, preview with
-`playbook_scaffold_standards(..., dry_run=true)`, show the user the manifest, and - only once they
-agree - run it again with `dry_run=false`. Never invent a project for a repo the user does not want
-standards on.
-
-## 4. Mark the repo configured (lets edits through here)
-Once the project exists, record it so the edit-gate hook stops blocking edits in this repo:
-
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dp_init.py" --configured "<project>"
-```
-
-## 5. Summary
-Report: the server URL; whether the project existed or was created; that the global CLAUDE.md now
-points every session at the standards; and that edits are now **gated in any repo that has not been
-configured** - run `/dev-playbook-init` there too. Remind them a Claude Code **restart** is needed
-the first time for the user-scope MCP to load.
+1. Use the plugin's configured `server_url` and sensitive `token` option. The
+   bundled connection and hooks must use the same server. Keep tokens out of
+   chat and command arguments. If the URL needs changing, use plugin settings
+   and reconnect first. Do not register another user-scope server.
+2. Run the read-only check with
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dp_init.py"`. Stop on an error.
+   Confirm that the connected tools include `playbook_get_guardrails` and
+   `playbook_get_workflow`. If they are missing, check the address, rebuild
+   the server from the intended checkout and reconnect.
+3. Resolve the target repository root from the file being worked on. Use its
+   basename for every project argument. In a workspace with several projects,
+   identify the intended repository first. Call `playbook_find_standards`
+   without a query. If unavailable or ambiguous, stop and report the problem.
+4. Only for a confirmed missing project, follow the scaffold-standards skill.
+   Show the rendered preview. Wait for explicit approval and supply its
+   `preview_id` with `dry_run=false`. If creation is disabled, ask the server
+   owner to create it. Confirm the guardrails can be read before continuing.
+5. Mark this repository configured using
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dp_init.py" --configured "<basename>"`.
+6. Global configuration is optional. Show the proposed block and paths from
+   step 2. Explain that this edits global CLAUDE.md and arms enforcement across
+   repositories. Only after explicit approval run
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dp_init.py" --apply`.
+7. Report the server version, project, creation result, any global changes
+   and the actual checks required for the repository.

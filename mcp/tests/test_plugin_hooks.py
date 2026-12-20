@@ -96,6 +96,7 @@ def _run(
     env = dict(os.environ)
     # Never let the developer's own machine leak into a hook test.
     for key in (
+        "XDG_DATA_HOME",
         "PLAYBOOK_DB_PATH",
         "CLAUDE_PLUGIN_DATA",
         "MCP_DB_PATH",
@@ -201,7 +202,7 @@ def test_session_start_names_init_when_the_project_is_missing(tmp_path, workspac
     code, out, _ = _run(SESSION_CONTEXT, _session_payload(str(other)), workspace["env"])
     assert code == 0
     context = out["hookSpecificOutput"]["additionalContext"]
-    assert "/dev-playbook-init" in context
+    assert "/dev-playbook:dev-playbook-init" in context
     assert "some-other-repo" in context
     # It must not offer the standards it did find as a substitute.
     assert "billing-api" not in context
@@ -286,7 +287,7 @@ def test_edit_gate_is_advisory_by_default_when_the_project_is_missing(tmp_path, 
     assert code == 0
     spec = out["hookSpecificOutput"]
     assert "permissionDecision" not in spec
-    assert "/dev-playbook-init" in spec["additionalContext"]
+    assert "/dev-playbook:dev-playbook-init" in spec["additionalContext"]
 
 
 def test_edit_gate_denies_when_enforcing_and_the_project_is_missing(tmp_path, workspace):
@@ -297,7 +298,7 @@ def test_edit_gate_denies_when_enforcing_and_the_project_is_missing(tmp_path, wo
     assert code == 0
     spec = out["hookSpecificOutput"]
     assert spec["permissionDecision"] == "deny"
-    assert "/dev-playbook-init" in spec["permissionDecisionReason"]
+    assert "/dev-playbook:dev-playbook-init" in spec["permissionDecisionReason"]
 
 
 def test_the_enforcing_deny_is_not_once_per_session(tmp_path, workspace):
@@ -346,11 +347,13 @@ def test_edit_gate_denies_in_docker_mode_when_enforcing_and_unconfigured(tmp_pat
     )
     assert code == 0
     assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert "/dev-playbook-init" in out["hookSpecificOutput"]["permissionDecisionReason"]
+    assert (
+        "/dev-playbook:dev-playbook-init" in out["hookSpecificOutput"]["permissionDecisionReason"]
+    )
 
 
 def test_edit_gate_allows_when_a_configured_marker_exists_without_a_database(tmp_path):
-    """The per-repo marker from /dev-playbook-init clears the block in Docker mode."""
+    """The per-repo marker from /dev-playbook:dev-playbook-init clears the block in Docker mode."""
     home = tmp_path / "home"
     home.mkdir()
     data = tmp_path / "data"
@@ -371,7 +374,7 @@ def test_edit_gate_allows_when_a_configured_marker_exists_without_a_database(tmp
 
 
 def test_enforce_marker_arms_enforcement_without_the_plugin_option(tmp_path):
-    """/dev-playbook-init arms blocking via a marker, not the plugin option."""
+    """/dev-playbook:dev-playbook-init arms blocking via a marker, not the plugin option."""
     home = tmp_path / "home"
     home.mkdir()
     data = tmp_path / "data"
@@ -601,6 +604,9 @@ class _FakeServer:
             def do_GET(self) -> None:  # noqa: N802 - http.server API
                 outer.requests.append((self.path, self.headers.get("Authorization")))
                 name = self.path.rsplit("/", 1)[-1]
+                if self.headers.get("Authorization") == "Bearer expired":
+                    self.send_error(401)
+                    return
                 found = outer.projects.get(name)
                 body = {"exists": True, **found} if found else {"exists": False, "project": None}
                 raw = json.dumps(body).encode()
@@ -746,3 +752,24 @@ def test_every_hook_runs_a_script_that_exists():
         assert named, f"{event} names no known hook script"
         for script in named:
             assert (SCRIPTS / script).is_file(), f"{event} runs missing {script}"
+
+
+def test_refused_credentials_never_use_stale_local_standards(workspace, fake_server):
+    env = {
+        **workspace["env"],
+        "PLAYBOOK_SERVER_URL": fake_server.url,
+        "CLAUDE_PLUGIN_OPTION_TOKEN": "expired",
+        "CLAUDE_PLUGIN_OPTION_ENFORCE_STANDARDS": "true",
+    }
+    out = _run(SESSION_CONTEXT, _session_payload(workspace["repo"]), env)[1]
+    assert "HTTP 401" in out["hookSpecificOutput"]["additionalContext"]
+    out = _run(EDIT_GATE, _edit_payload(workspace["repo"]), env)[1]["hookSpecificOutput"]
+    assert out["permissionDecision"] == "deny"
+    assert "HTTP 401" in out["permissionDecisionReason"]
+
+
+def test_missing_connection_is_not_missing_project(tmp_path):
+    env = _no_db_env(tmp_path, "http://127.0.0.1:0")
+    out = _run(EDIT_GATE, _edit_payload(str(tmp_path)), env)[1]
+    message = out["hookSpecificOutput"]["additionalContext"]
+    assert "unavailable" in message and "dev-playbook-init" not in message

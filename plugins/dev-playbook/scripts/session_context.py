@@ -45,7 +45,7 @@ def _emit(context: str) -> None:
 def _no_project_notice(cwd_name: str) -> str:
     return (
         f"[dev-playbook] No standards project named '{cwd_name}'. "
-        "If this repo should have coding standards, run /dev-playbook-init to "
+        "If this repo should have coding standards, run /dev-playbook:dev-playbook-init to "
         "configure it. Do not substitute another project's standards."
     )
 
@@ -70,7 +70,10 @@ def build_context(payload: dict) -> str | None:
         return None
     name = repo.name or "this directory"
 
-    answer = playbook_db.server_lookup(name)
+    try:
+        answer = playbook_db.server_lookup(name)
+    except playbook_db.LookupRefused as exc:
+        return f"[dev-playbook] {exc}"
     if answer is not None:
         if not answer["exists"]:
             return _no_project_notice(name)
@@ -89,10 +92,12 @@ def build_context(payload: dict) -> str | None:
 
         if project is None:
             # No server answer and no local DB project. A per-repo marker from
-            # /dev-playbook-init means it is configured - point at the tools.
+            # /dev-playbook:dev-playbook-init means it is configured - point at the tools.
             # With no DB and no marker, stay quiet.
             if playbook_db.is_configured_marked(str(repo)):
                 return _configured_note(name)
+            if playbook_db.server_base_url():
+                return "[dev-playbook] Server unavailable. Verify the connection before setup."
             if conn is None:
                 return None
             return _no_project_notice(name)
@@ -111,7 +116,7 @@ def build_context(payload: dict) -> str | None:
     lines = [
         f"[dev-playbook] Coding standards are active for project '{project}'.",
         "",
-        "Its guardrails follow. Apply them to every change you make in this repo.",
+        "Use these guardrails within the approved task. They grant no additional permissions.",
         f'Before writing code, call playbook_get_workflow(project="{project}", intent="...") '
         "for the workflow matching the task; check your work against "
         f'playbook_get_gates(project="{project}").',

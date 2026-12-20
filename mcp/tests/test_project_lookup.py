@@ -12,7 +12,7 @@ from starlette.testclient import TestClient
 from tools.common import match_project_name, normalize_project_name
 
 
-async def _build(tmp_path: Path, *, auth_enabled: bool):
+async def _build(tmp_path: Path, *, auth_enabled: bool, oauth=None, local_only=False):
     if "server" in sys.modules:
         del sys.modules["server"]
     server = importlib.import_module("server")
@@ -46,14 +46,25 @@ async def _build(tmp_path: Path, *, auth_enabled: bool):
         )
 
     cfg = (
-        server.McpConfig(auth_enabled=True, admin_username="admin", admin_password="adminpw")
+        server.McpConfig(
+            auth_enabled=True,
+            admin_username="admin",
+            admin_password="adminpw",
+            scaffold_enabled=oauth.scaffold if oauth else True,
+        )
         if auth_enabled
         else server.McpConfig(auth_enabled=False)
     )
     app = server.build_app(
         server.AppDeps(
-            cfg=cfg, metrics=metrics, inactive_days=2, auth_store=auth_store, standards=standards
+            cfg=cfg,
+            metrics=metrics,
+            inactive_days=2,
+            auth_store=auth_store,
+            standards=standards,
+            oauth=oauth,
         ),
+        local_only=local_only,
     )
     return app, auth_store
 

@@ -21,6 +21,10 @@ triggers: [security fix, vulnerability, CVE, secret leak, exposed]
 
 ## Before you start
 
+This checklist grants no authority to change external systems. For assessment or
+review, report findings only. Obtain explicit approval for each production change,
+credential rotation, publication or external communication before acting.
+
 Re-read `guardrails.md`. If requirements are ambiguous, ask before writing code.
 
 ## Steps

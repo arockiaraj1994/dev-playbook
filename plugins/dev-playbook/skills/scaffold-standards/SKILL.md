@@ -16,7 +16,7 @@ get their agreement, then write. Never write on the first call.
 
 ## 1. Name the project
 
-The project name is the **basename of the workspace directory** - the same name
+The project name is the **basename of the target repository root** - the same name
 every later tool call will pass. Do not ask the user to invent one and do not
 shorten it.
 
@@ -54,7 +54,7 @@ repo** - that is the whole point; a standards doc that says
 |---|---|---|
 | `project` | base | the workspace directory basename |
 | `package` | java, kotlin | the root package under `src/main/java/` or `src/main/kotlin/`, or the `group` in the build file |
-| `python_package` | python | `[project] name` in `pyproject.toml`, or the top-level importable package directory |
+| `python_package` | python | `[project] name` when it matches the importable package, otherwise the actual import directory |
 | `module` | go | the `module` line in `go.mod` |
 | `crate` | rust | `[package] name` in `Cargo.toml` |
 
@@ -68,14 +68,17 @@ playbook_scaffold_standards(project="<dir basename>", languages=[...],
                             placeholders={...}, dry_run=true)
 ```
 
-Show the user the manifest it returns - the documents that would be created and
+Check the proposed commands against local CI and flag mismatches. Show the user the manifest it returns - the documents that would be created and
 the values filled in. Ask whether to write it. If they want fewer rules or
 workflows, `rule_ids` and `workflow_ids` narrow the selection; omitting them
 takes the pack defaults.
 
 ## 6. Write it
 
-Re-run the identical call with `dry_run=false` once they agree. Then confirm it
+After explicit approval keep the same inputs, set `dry_run=false` and pass the
+returned `preview_id`. If the ID is stale, preview again and ask again. If the
+connection drops, check the project before retrying. The write creates database
+records only. Do not assume files exist locally. Then confirm it
 took:
 
 ```

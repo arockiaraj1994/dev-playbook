@@ -35,9 +35,11 @@
 
   function renderFormatted(card, container) {
     var bodyMd = b64ToUtf8(card.dataset.bodyB64 || "");
-    var html = window.marked ? window.marked.parse(bodyMd) : bodyMd;
-    var clean = window.DOMPurify ? window.DOMPurify.sanitize(html) : html;
-    container.innerHTML = clean;
+    if (!window.marked || !window.DOMPurify || !window.DOMPurify.isSupported) {
+      container.textContent = bodyMd;
+      return;
+    }
+    container.innerHTML = window.DOMPurify.sanitize(window.marked.parse(bodyMd));
   }
 
   function renderSource(card, pre) {

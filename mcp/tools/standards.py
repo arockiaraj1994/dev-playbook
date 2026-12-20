@@ -78,7 +78,9 @@ async def dispatch(
     project = await resolve_project(store, requested)
     if project is None:
         ctx.status = "error"
+        ctx.error_code = "unknown_project"
         return error(await unknown_project(store, requested))
+    ctx.project = project
 
     rows = await store.list_files(project)
     available = _languages(rows)

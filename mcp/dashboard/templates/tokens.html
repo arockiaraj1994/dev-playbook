@@ -3,6 +3,29 @@
 {% block crumb %}Tokens{% endblock %}
 
 {% block content %}
+{% if builtin %}
+<h1 class="page-title">Connected apps</h1>
+<p class="page-sub">These clients can access your standards. Disconnecting ends the grant and its refresh tokens.</p>
+{% for grant in connections %}
+<div class="card" style="padding:1rem;margin:1rem 0;overflow-wrap:anywhere">
+  <h2>{{ grant.name }}</h2>
+  <p>{{ grant.redirect }}</p><p>{{ grant.scopes }} · Expires {{ grant.expiry }} UTC</p>
+  <form method="post" action="/dashboard/tokens/revoke">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="token_id" value="{{ grant.id }}">
+    <button class="btn btn-secondary" type="submit">Disconnect</button>
+  </form>
+</div>
+{% else %}<p>No apps connected.</p>{% endfor %}
+<h2 style="margin-top:2rem">Recent authorization activity</h2>
+{% for entry in history %}<p>{{ entry.occurred }} UTC · {{ entry.event }} · <code>{{ entry.client }}</code></p>
+{% else %}<p>No recent activity.</p>{% endfor %}
+{% elif oauth_resource %}
+<h1 class="page-title">Connect using OAuth</h1>
+<p>Register <code>{{ oauth_resource }}</code> as a Streamable HTTP server in a client
+that supports OAuth. Sign in with the configured identity provider. Request
+<code>playbook:read</code> for normal use. The provider manages tokens and revocation.</p>
+{% else %}
 
 <div class="page-header">
   <div>
@@ -25,6 +48,13 @@
 </div>
 {% endif %}
 
+{% if issued %}
+<div class="card" role="status" style="padding:1.25rem;margin-bottom:1rem">
+  <p>Save this token now. You can only see it once.</p>
+  <code style="overflow-wrap:anywhere">{{ issued }}</code>
+  <a href="/dashboard/setup">Connection instructions</a>
+</div>
+{% endif %}
 <!-- Generate token form -->
 <div class="card" style="margin-bottom:2rem">
   <div class="card-header">
@@ -35,7 +65,7 @@
     <div style="display:flex;flex-direction:column;gap:.375rem">
       <label style="font-size:.75rem;font-weight:600;color:var(--text-muted,#6b7280);text-transform:uppercase;letter-spacing:.05em">Expiry</label>
       <select name="expires_in_days" style="padding:.5rem .75rem;border:1px solid var(--border,#e5e7eb);border-radius:.5rem;background:var(--surface,#fff);font-size:.875rem;min-width:160px">
-        <option value="0">Unlimited</option>
+        <option value="30">30 Days</option>
         <option value="1">1 Day</option>
         <option value="5">5 Days</option>
         <option value="10">10 Days</option>
@@ -83,45 +113,16 @@
         <form method="post" action="/dashboard/tokens/revoke" style="display:inline;flex-shrink:0"
               id="revoke-form-{{ loop.index }}">
           <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-          <input type="hidden" name="token" value="{{ t.token }}">
+          <input type="hidden" name="token_id" value="{{ t.token_id }}">
           <button type="button"
-            onclick="openRevokeModal('{{ loop.index }}', '{{ t.token[:8] }}••••')"
+            onclick="openRevokeModal('{{ loop.index }}', '{{ t.token_id[:8] }}••••')"
             style="font-size:.8125rem;padding:.3125rem .75rem;border:1px solid var(--red-100);border-radius:.375rem;background:var(--red-50);color:var(--red-600);cursor:pointer;font-weight:500">
             Revoke
           </button>
         </form>
       </div>
 
-      <!-- Token value + copy/reveal row -->
-      <div style="background:var(--surface-alt,#f9fafb);border:1px solid var(--border,#e5e7eb);border-radius:.5rem;padding:.625rem .875rem;display:flex;align-items:center;gap:.75rem">
-        <!-- Masked token value -->
-        <code id="tok-val-{{ loop.index }}"
-              data-token="{{ t.token }}"
-              data-masked="{{ t.token[:8] }}••••••••••••••••••••••••••••••••••"
-              style="flex:1;font-size:.8rem;letter-spacing:.04em;color:var(--text-muted,#6b7280);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:'JetBrains Mono',monospace">
-          {{ t.token[:8] }}••••••••••••••••••••••••••••••••••
-        </code>
-
-        <!-- Reveal / Hide toggle -->
-        <button type="button"
-                onclick="toggleReveal('{{ loop.index }}')"
-                id="tok-reveal-{{ loop.index }}"
-                title="Show/hide token"
-                style="flex-shrink:0;padding:.375rem .625rem;border:1px solid var(--border,#e5e7eb);border-radius:.375rem;background:var(--surface,#fff);cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;font-size:.75rem;color:var(--text-muted,#6b7280);white-space:nowrap">
-          <svg id="tok-eye-{{ loop.index }}" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          Reveal
-        </button>
-
-        <!-- Copy button -->
-        <button type="button"
-                onclick="copyToken('{{ t.token }}', this)"
-                title="Copy token to clipboard"
-                style="flex-shrink:0;padding:.375rem .875rem;background:var(--accent,var(--violet-500));color:#fff;border:none;border-radius:.375rem;cursor:pointer;display:inline-flex;align-items:center;gap:.375rem;font-size:.8125rem;font-weight:600;white-space:nowrap">
-          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-          Copy
-        </button>
-      </div>
-
+      <code>Token ID {{ t.token_id[:12] }}</code>
     </div>
   </div>
   {% endfor %}
@@ -175,9 +176,11 @@
   </div>
 </div>
 
+{% endif %}
 {% endblock %}
 
 {% block page_script %}
+{% if not oauth_resource %}
 <script>
 /* ── Revoke confirmation modal ─────────────────────────── */
 var _revokeFormId = null;
@@ -206,34 +209,6 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') closeRevokeModal();
 });
 
-function copyToken(token, btn) {
-  if (!navigator.clipboard) return;
-  navigator.clipboard.writeText(token).then(function () {
-    var origHtml = btn.innerHTML;
-    btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Copied!';
-    btn.style.background = '#16a34a';
-    setTimeout(function () {
-      btn.innerHTML = origHtml;
-      btn.style.background = '';
-    }, 1800);
-  });
-}
-
-function toggleReveal(idx) {
-  var el = document.getElementById('tok-val-' + idx);
-  var btn = document.getElementById('tok-reveal-' + idx);
-  var eye = document.getElementById('tok-eye-' + idx);
-  var token = el.getAttribute('data-token');
-  var masked = el.getAttribute('data-masked');
-  if (el.textContent.trim().indexOf('•') !== -1) {
-    el.textContent = token;
-    el.style.color = 'var(--text, #111827)';
-    btn.innerHTML = eye.outerHTML.replace('M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z', 'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24') + ' Hide';
-  } else {
-    el.textContent = masked;
-    el.style.color = '';
-    btn.innerHTML = '<svg id="tok-eye-' + idx + '" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Reveal';
-  }
-}
 </script>
+{% endif %}
 {% endblock %}

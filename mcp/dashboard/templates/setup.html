@@ -3,9 +3,14 @@
 {% block crumb %}Setup{% endblock %}
 
 {% block content %}
+{% if oauth_resource %}
+<h1 class="page-title">Connect using OAuth</h1>
+<p>Register <code>{{ oauth_resource }}</code> as a Streamable HTTP server in a client
+that supports OAuth. Sign in {% if builtin %}with your Dev Playbook account and review the requested permissions{% else %}with the configured identity provider{% endif %}. Request
+<code>playbook:read</code> for normal use. {% if builtin %}Manage connected apps under Tokens.{% else %}The provider manages tokens and revocation.{% endif %}</p>
+{% else %}
 
-{% set token_val = auth_token if auth_token else "YOUR_TOKEN" %}
-{% set needs_token = auth_enabled and not auth_token %}
+{% set token_val = "YOUR_TOKEN" %}
 
 <div class="page-header">
   <div>
@@ -24,13 +29,6 @@
     </span>
   </div>
 </div>
-
-{% if token_generated %}
-<div class="callout-success" role="status">
-  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-  <div>Token generated. The snippets below are now pre-filled - copy one and paste it into your editor.</div>
-</div>
-{% endif %}
 
 <div class="setup-layout">
 
@@ -54,25 +52,9 @@
         <button class="code-copy" type="button">copy</button>
       </div>
 
-      {% if needs_token %}
-      <div class="callout-amber">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><path d="m10.29 3.86-8.66 15A1 1 0 0 0 2.5 20.5h19a1 1 0 0 0 .87-1.5l-8.66-15a1 1 0 0 0-1.74 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        <div>
-          This server requires authentication.
-          <form class="token-mint-form" method="post" action="/dashboard/tokens/generate">
-            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-            <input type="hidden" name="next" value="/dashboard/setup">
-            <input type="hidden" name="expires_in_days" value="0">
-            <button type="submit">Generate a token →</button>
-          </form>
-          The snippets below will then be pre-filled automatically. You can also manage tokens on the <a href="/dashboard/tokens"><strong>Tokens</strong></a> page.
-        </div>
-      </div>
-      {% elif auth_enabled and auth_token %}
-      <div class="callout-success">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-        <div>Your token is <strong>pre-filled</strong> in the snippets below. Treat it like a password - don't share it or commit it to source control. Manage it on the <a href="/dashboard/tokens"><strong>Tokens</strong></a> page.</div>
-      </div>
+      {% if auth_enabled %}
+        <p>Use a saved bearer token or <a href="/dashboard/tokens">generate a new one</a>.
+        Replace YOUR_TOKEN locally. Keep credentials out of shared configuration.</p>
       {% else %}
       <div class="callout">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
@@ -228,9 +210,11 @@ claude mcp add-json {{ server_label }} --scope project '{"type":"sse","url":"{{ 
   </div><!-- /content -->
 </div><!-- /setup-layout -->
 
+{% endif %}
 {% endblock %}
 
 {% block page_script %}
+{% if not oauth_resource %}
 <script>
 /* Editor tabs - accessible (click + arrow keys) */
 (function () {
@@ -338,4 +322,5 @@ claude mcp add-json {{ server_label }} --scope project '{"type":"sse","url":"{{ 
   }, 30000);
 })();
 </script>
+{% endif %}
 {% endblock %}

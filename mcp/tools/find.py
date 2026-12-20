@@ -83,6 +83,12 @@ DEFINITIONS: list[Tool] = [
                         "guardrails, language, pattern, workflow or gate."
                     ),
                 },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0,
+                    "description": "Number of results to skip. Continue at next_offset.",
+                },
                 "top_k": {
                     "type": "integer",
                     "default": 10,
@@ -141,17 +147,12 @@ def _filter(rows: list[FileRow], doc_type: str) -> list[FileRow]:
     return [r for r in rows if r.relative_path.startswith(prefixes)]
 
 
-def _render_list(project: str, rows: list[FileRow], truncated: int) -> str:
-    lines = [f"# Standards in '{project}'", "", f"{len(rows)} documents.", ""]
+def _render_list(project: str, rows: list[FileRow], total: int) -> str:
+    lines = [f"# Standards in '{project}'", "", f"{total} documents.", ""]
     for row in rows:
         desc = f" - {row.description}" if row.description else ""
         lines.append(f"- **{row.title}** (`{row.relative_path}`){desc}")
         lines.append(f"  `{route_call(project, row.relative_path)}`")
-    if truncated:
-        lines += [
-            "",
-            f"{truncated} more not shown. Raise top_k, or narrow with `type` or a query.",
-        ]
     return "\n".join(lines)
 
 
@@ -198,28 +199,38 @@ async def dispatch(
     project = await resolve_project(store, requested)
     if project is None:
         ctx.status = "error"
+        ctx.error_code = "unknown_project"
         return error(await unknown_project(store, requested))
+    ctx.project = project
 
     rows = _filter(await store.list_files(project), doc_type)
 
-    if not query:
-        shown = rows[:top_k]
-        return text(_render_list(project, shown, len(rows) - len(shown)))
-
-    terms = _tokens(query)
-    phrase = " ".join(terms)
-    scored = sorted(
-        ((s, r) for r in rows if (s := _score(r, terms, phrase)) > 0),
-        key=lambda pair: (-pair[0], pair[1].relative_path),
-    )[:top_k]
-
-    if not scored:
-        ctx.status = "error"
-        return error(_no_match(project, query, doc_type))
-
-    ctx.top_result_path = scored[0][1].relative_path
-    ctx.top_result_score = round(scored[0][0], 2)
-    return text(_render_results(project, query, scored, terms))
+    offset = as_int(arguments.get("offset"), 0, low=0, high=len(rows))
+    if query:
+        terms = _tokens(query)
+        phrase = " ".join(terms)
+        scored = sorted(
+            ((s, r) for r in rows if (s := _score(r, terms, phrase)) > 0),
+            key=lambda pair: (-pair[0], pair[1].relative_path),
+        )
+        ctx.total = len(scored)
+        if not scored:
+            return text(_no_match(project, query, doc_type))
+        page = scored[offset : offset + top_k]
+        if page:
+            ctx.top_result_path = page[0][1].relative_path
+            ctx.top_result_score = round(page[0][0], 2)
+        body = _render_results(project, query, page, terms)
+    else:
+        ctx.total = len(rows)
+        body = _render_list(project, rows[offset : offset + top_k], ctx.total)
+    end = offset + top_k
+    if end < ctx.total:
+        ctx.next_offset = end
+        body += f"\n\n{ctx.total - end} more not shown. Repeat with offset={end}, top_k={top_k}."
+    elif offset and offset >= ctx.total:
+        body += "\n\nEnd of results."
+    return text(body)
 
 
 __all__ = ["DEFINITIONS", "NAME", "dispatch"]

@@ -1,13 +1,14 @@
 {
   "name": "dev-playbook",
-  "version": "0.4.2",
-  "description": "Your team's coding standards, in context. Connects to a dev-playbook server (run it locally with Docker) over MCP to serve guardrails, definition of done, per-language rules and task workflows - and scaffolds them for a repo that has none. Run /dev-playbook-init to set it up.",
+  "version": "0.5.0-rc.1",
+  "description": "Your team's coding standards, in context. Connects to a dev-playbook server (run it locally with Docker) over MCP to serve guardrails, definition of done, per-language rules and task workflows - and scaffolds them for a repo that has none. Run /dev-playbook:dev-playbook-init to set it up.",
   "author": {
     "name": "Arockiaraj Rayappan",
     "email": "arockiaraj1994@gmail.com"
   },
   "homepage": "https://github.com/arockiaraj1994/dev-playbook",
   "repository": "https://github.com/arockiaraj1994/dev-playbook",
+  "privacyPolicyUrl": "https://github.com/arockiaraj1994/dev-playbook/blob/main/PRIVACY.md",
   "license": "Apache-2.0",
   "keywords": [
     "standards",
@@ -20,7 +21,7 @@
     "server_url": {
       "type": "string",
       "title": "Server URL (SSE)",
-      "description": "The dev-playbook server's MCP SSE endpoint. Defaults to a locally-run Docker server (docker compose up -d serves port 8420). Point it at a shared team server instead if you have one; a bare host has /sse appended.",
+      "description": "The dev-playbook server's MCP SSE endpoint. Defaults to a locally-run Docker server (docker compose up -d serves port 8420). Point it at a shared team server instead if you have one; include the /sse path.",
       "default": "http://localhost:8420/sse"
     },
     "token": {
@@ -39,7 +40,7 @@
     "enforce_standards": {
       "type": "boolean",
       "title": "Enforce standards",
-      "description": "Block Write/Edit in a repo that has no dev-playbook project, instead of only warning. /dev-playbook-init turns this on for you (via a marker) - this option forces it on regardless.",
+      "description": "Block Write/Edit in a repo that has no dev-playbook project, instead of only warning. /dev-playbook:dev-playbook-init turns this on for you (via a marker) - this option forces it on regardless.",
       "default": true
     }
   }

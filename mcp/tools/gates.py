@@ -98,9 +98,23 @@ async def dispatch(
     project = await resolve_project(store, requested)
     if project is None:
         ctx.status = "error"
+        ctx.error_code = "unknown_project"
         return error(await unknown_project(store, requested))
+    ctx.project = project
 
-    rows = _selected(await store.list_files(project), language)
+    all_rows = await store.list_files(project)
+    rows = _selected(all_rows, language)
+    if language and not any(_is_verify(r.relative_path) for r in rows):
+        ctx.status = "error"
+        ctx.error_code = "missing_gate"
+        available = [
+            r.relative_path
+            for r in all_rows
+            if r.relative_path.startswith(_SCRIPTS) and _is_verify(r.relative_path)
+        ]
+        return error(
+            f"No verification script for {language}. Nothing was run. Available: {', '.join(available) or 'none'}."
+        )
     if not rows:
         ctx.status = "error"
         return error(
@@ -110,6 +124,11 @@ async def dispatch(
 
     ctx.doc_path = rows[0].relative_path
     parts = [f"# Definition of done and gates for '{project}'", ""]
+    parts.append(
+        "Status: not run. These are stored examples. Check local tooling and review each command before execution."
+    )
+    if not any(r.relative_path == _DOD for r in rows):
+        parts.append("Missing definition of done. Ask the maintainer for the required checks.")
     parts += [render_ref(row) for row in rows]
     return text("\n\n".join(p for p in parts if p).rstrip() + "\n")
 

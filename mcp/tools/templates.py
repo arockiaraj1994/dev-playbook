@@ -8,11 +8,13 @@ tool it is a round-trip paid only when a project actually needs bootstrapping.
 
 from __future__ import annotations
 
+import json
+
 from mcp.types import TextContent, Tool
 
 import scaffold_service
 from standards_store import StandardsStore
-from tools.common import READ_ONLY, as_str, error, text
+from tools.common import POLICY, READ_ONLY, as_str, error, text
 
 NAME = "playbook_list_templates"
 
@@ -28,6 +30,7 @@ DEFINITIONS: list[Tool] = [
             'Example: a user says "set up coding standards for this Spring Boot '
             'service" - call playbook_list_templates(), then '
             'playbook_scaffold_standards(project="billing", languages=["java"], '
+            'placeholders={"package":"com.example.billing"}, '
             "dry_run=true) to show them what it would generate.\n\n"
             "Does not use: reading an existing project's standards (that is "
             "the playbook_get_* tools or playbook_find_standards)."
@@ -77,13 +80,12 @@ def _summary() -> str:
         )
     lines += [
         "",
-        f"Base workflows included in every project: {', '.join(w.id for w in base.workflows)}.",
+        f"Default workflows (optional ones can be omitted): {', '.join(w.id for w in base.workflows)}.",
         "",
         "## Next Calls",
         "",
         '- Detail for one pack: `playbook_list_templates(language="<id>")`',
-        '- Preview a project: `playbook_scaffold_standards(project="<name>", '
-        'languages=["<id>"], dry_run=true)`',
+        "Use the required placeholders in playbook_scaffold_standards with dry_run=true.",
     ]
     return "\n".join(lines)
 
@@ -152,7 +154,7 @@ def _detail(language: str) -> str:
         "## Next Calls",
         "",
         f'- Preview: `playbook_scaffold_standards(project="<name>", '
-        f'languages=["{pack.id}"], dry_run=true)`',
+        f'languages=["{pack.id}"], placeholders={json.dumps({n: "<" + n + ">" for n in needs})}, dry_run=true)`',
     ]
     return "\n".join(lines)
 
@@ -163,6 +165,13 @@ async def dispatch(
     if name != NAME:
         return None
     language = as_str(arguments.get("language"))
+    if not POLICY.scaffold_enabled:
+        body = _detail(language) if language else _summary()
+        if body.startswith("No language pack"):
+            ctx.status = "error"
+        return text(
+            body.split("## Next Calls")[0].rstrip() + "\n\nCreation is disabled on this server."
+        )
     if language:
         body = _detail(language)
         if body.startswith("No language pack"):

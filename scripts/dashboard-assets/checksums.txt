@@ -1,0 +1,6 @@
+432666afda166008f9328b81a78215e2cb5c8b3f36df41dec1f90540f1c99041  mcp/dashboard/static/vendor/cm-markdown.min.js
+5cbb703a9bc8b0254155eeb87569b9cf69b3c9342399f4aac4749b716987e8f6  mcp/dashboard/static/vendor/cm-shell.min.js
+d230e4614ed889647dc357e34f343bde5669ca37a0a14d05121e04d0d5ae435a  mcp/dashboard/static/vendor/codemirror.min.js
+15fabce5b65898b32b03f5ed25e9f891a729ad4c0d6d877110a7744aa847a894  mcp/dashboard/static/vendor/marked.min.js
+a13be6d8a4a810f42894a3112b219d642e403146100afee22d923a0ae9476d64  mcp/dashboard/static/vendor/purify.min.js
+eb494ea972d2661ef86f7f6ac656dd6786d721e49c9c1b46e1eb967e4b6f9bf3  mcp/dashboard/static/vendor/codemirror.min.css

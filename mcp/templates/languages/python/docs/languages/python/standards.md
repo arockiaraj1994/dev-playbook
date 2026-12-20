@@ -6,6 +6,8 @@ tags: [python, standards, style]
 
 # Python standards - {{project}}
 
+Template defaults apply only where repository settings do not specify otherwise.
+
 Baseline: **Python 3.12**, source under `src/{{python_package}}/`, packaging and
 tool configuration in a single `pyproject.toml` (PEP 621). Lint and format are
 [ruff](https://docs.astral.sh/ruff/); type checking is `mypy --strict`.

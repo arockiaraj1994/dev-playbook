@@ -6,7 +6,10 @@ tags: [gates]
 
 # Gates - {{project}}
 
-Run every gate for the languages this change touched, from the project root:
+These scripts live in the standards store. A local copy may not exist.
+Check the actual repository layout, package manager and CI commands before use.
+Run the relevant checks for the languages touched. Run all required gates for a release.
+Review the script first and only use these paths if present locally:
 
 ```bash
 {{gates}}

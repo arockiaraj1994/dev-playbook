@@ -17,7 +17,7 @@ groups:
   - id: git
     title: Git
 outro: |
-  Run the gates:
+  Review these stored examples against the checkout before running any local copy:
 
   ```bash
   {{gates}}
@@ -28,7 +28,7 @@ rules:
     severity: hard
     locked: true
     title: The verification script passes
-    body: Every gate script for the languages in this project exits zero.
+    body: Verify affected languages using repository CI commands. For a release verify all required gates. Report missing tools or skipped checks explicitly.
     help: >-
       The gate script is the project's own definition of "builds correctly", collected
       in one runnable place so nobody has to remember the list. Running it before you

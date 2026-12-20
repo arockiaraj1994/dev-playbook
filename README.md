@@ -1,213 +1,327 @@
-# dev-playbook
+# Dev Playbook
 
-Your team's coding standards, served to coding agents over MCP - and
-bootstrapped by them. An agent sitting in a repo with no standards can generate
-a full set from the language template packs, then read them back on every task.
+Dev Playbook keeps coding standards, workflows and verification guidance in
+one SQLite store. Maintainers edit the documents in a dashboard. Coding
+assistants retrieve the relevant standards over MCP.
 
-Ships an MCP server (stdio or SSE) with local auth and issuable bearer tokens,
-a browser dashboard for authoring and telemetry, and a SQLite store both share.
+This branch contains **server 3.0.0rc1** and **plugin 0.5.0-rc.1**. The new
+write contract is incompatible with clients that create projects in one call.
+Shared installations include [built-in OAuth](#oauth-for-shared-mcp-clients).
+Read [Upgrading](#upgrading) before reusing an existing database.
 
 ## Quick start
 
-Two commands. Run whichever you need — they work independently.
-
-**1. Run the server (MCP + dashboard) with Docker:**
-
-```bash
-docker compose up -d
-```
-
-MCP at `http://localhost:8420/sse`, dashboard at `http://localhost:8420/dashboard/`.
-Logs in with `admin`/`admin` by default; the port is published on `127.0.0.1`
-only. Set `MCP_ADMIN_PASSWORD` (in `.env` or the command) before exposing it.
-
-**2. Install the Claude Code plugin:**
+From the repository root on a trusted development machine with Docker Compose,
+run the following commands.
 
 ```bash
-claude plugin marketplace add arockiaraj1994/dev-playbook && claude plugin install dev-playbook@dev-playbook
+docker compose up -d --build
+curl -i http://127.0.0.1:8420/healthz
 ```
 
-Then restart Claude Code (or run `/reload-plugins`). You get the five tools, two
-skills, and hooks. The plugin runs its own server over stdio — no port, no token —
-so it needs only [`uv`](https://docs.astral.sh/uv/getting-started/installation/) on
-`PATH`, **not** the Docker server from step 1. Prefer the interactive menu? Run
-`/plugin marketplace add arockiaraj1994/dev-playbook` then
-`/plugin install dev-playbook@dev-playbook` inside Claude Code.
+Check the `X-Dev-Playbook-Version` response header before configuring an editor.
+The image is built from the current checkout, including local edits. A clean
+checkout of the intended revision is the reproducible starting point.
 
-Team setup (point the plugin at a shared server), enforcement, and the other
-settings live in [`plugins/dev-playbook/README.md`](plugins/dev-playbook/README.md).
-Cursor and Windsurf have no plugin system — use the manual MCP setup below.
+1. Open the [dashboard](http://127.0.0.1:8420/dashboard/) and select **Sign in**.
+   A new local store defaults to `admin` / `admin`. Set `MCP_ADMIN_PASSWORD`
+   in a private `.env` before first startup to choose a different password.
+   The seed setting does not reset an existing password.
+2. Under **Standards**, select **New project**, use the target repository's
+   basename and select its languages. Review the generated rules and scripts
+   against its actual CI before creating the project. Alternatively use the
+   MCP preview and approval flow below.
+3. Connect your editor and confirm that it discovers nine tools, or eight if
+   creation is disabled. Read the guardrails, then request a workflow. Compare
+   the returned project name and paths with your target.
+4. Before an edit, read the relevant language and pattern. Before reporting
+   completion, run applicable checks locally and record their results.
 
-## The tool surface
+The Compose profile publishes on IPv4 loopback only. By default local tools
+allow anonymous reads and creation. Dashboard authoring requires a signed-in
+admin even in this mode. Keep local mode on a trusted machine. A password
+alone does not enable MCP authentication.
 
-One read tool per artifact family, plus search and the scaffolding pair:
+## Client connections
 
-| Tool | Does | Writes |
+| Client | Connection | Setup |
 |---|---|---|
-| `playbook_get_agents(project)` | AGENTS.md, ARCHITECTURE.md and the glossary - identity, precedence, context. | no |
-| `playbook_get_guardrails(project)` | The always-on MUST / MUST NOT rules and git conventions. | no |
-| `playbook_get_standards(project, language)` | A language's standards, testing rules and anti-patterns. `language` is required. | no |
-| `playbook_get_patterns(project, name?)` | Implementation patterns (repository, use-case, …); omit `name` to list them. | no |
-| `playbook_get_workflow(project, intent? \| name?)` | The workflow matching an intent, or one by name; omit both to list them. | no |
-| `playbook_get_gates(project, language?)` | The definition of done and the verify scripts to run before a change is done. | no |
-| `playbook_find_standards(project, query?, type?, top_k?)` | Searches every family, or lists them all when given no query. | no |
-| `playbook_list_templates(language?)` | The language pack catalog: rule counts, required placeholders, per-pack detail. | no |
-| `playbook_scaffold_standards(project, languages[], ...)` | Creates a standards project from base + language packs. Run with `dry_run=true` first. | **yes** |
+| Codex and Streamable HTTP clients | `http://127.0.0.1:8420/mcp` | Register a Streamable HTTP server. The endpoint is stateless. |
+| Claude Code plugin | `http://localhost:8420/sse` | Start the server first. Load this checkout with `claude --plugin-dir ./plugins/dev-playbook`. See [plugin setup](plugins/dev-playbook/README.md). |
+| Legacy HTTP+SSE clients | `http://127.0.0.1:8420/sse` | Use an SSE connection. The server supplies the message endpoint. |
+| Local process clients | stdio | Use the command below with an absolute path to the checkout. No dashboard is started. |
 
-Every tool declares its MCP annotations, so a client knows which one to confirm
-before calling. `playbook_scaffold_standards` is additive but not idempotent -
-it creates projects and never merges into one.
+An example Codex configuration for the local HTTP server follows.
 
-### Bootstrapping a repo that has no standards
-
+```toml
+[mcp_servers.dev-playbook]
+url = "http://127.0.0.1:8420/mcp"
 ```
-playbook_list_templates()                       # which languages are available
-playbook_scaffold_standards(project="billing", languages=["java"],
-    placeholders={"package": "com.acme.billing"}, dry_run=true)
-                                                # manifest; nothing written
-playbook_scaffold_standards(..., dry_run=false) # write it
+
+For a local stdio client with Python 3.12 and uv installed, use this command.
+
+```bash
+uv run --locked --directory /absolute/path/to/dev-playbook/mcp server.py --stdio
+```
+
+A stdio process trusts its operator. Its database is separate from Docker's
+named volume. To use the same documents as Docker, connect over HTTP.
+To serve the dashboard and MCP directly from source, omit `--stdio`.
+
+## MCP tools
+
+| Tool | Purpose |
+|---|---|
+| `playbook_get_guardrails(project, document?)` | Read mandatory rules and Git practice, or one named document. |
+| `playbook_get_workflow(project, intent? or name?)` | Match a task, select by name or list the workflows. Ambiguity requires clarification. |
+| `playbook_get_agents(project, document?)` | Read context, architecture and glossary. Select INDEX.md or README.md explicitly. |
+| `playbook_get_standards(project, language)` | Read language rules, testing and anti-patterns. |
+| `playbook_get_patterns(project, name?, language?)` | List or select an implementation pattern. Supply language when names overlap. |
+| `playbook_get_gates(project, language?)` | Inspect the completion checklist and verification script examples. |
+| `playbook_find_standards(project, query?, type?, top_k?, offset?)` | Search or browse. Pass the returned next_offset as offset for a subsequent page. |
+| `playbook_list_templates(language?)` | Discover language packs and required values. |
+| `playbook_scaffold_standards(project, languages, …)` | Preview or create a new standards project. This is the only writer. |
+
+Responses include human-readable text and structured status fields. Check
+`isError` before acting. Empty search results are successful lookups. An
+unknown project, ambiguous pattern or missing verification script requires
+attention. Tool annotations and returned instructions grant no authorization
+to edit, publish, communicate externally or run an unreviewed script.
+
+### Creating a project with approval
+
+For a Python project called billing, begin with a preview.
+
+```text
+playbook_list_templates(language="python")
+playbook_scaffold_standards(project="billing", languages=["python"],
+    placeholders={"python_package":"billing"}, dry_run=true)
+```
+
+Show the proposed documents, commands, versions and values to the project
+owner. Only after approval, repeat the same inputs with the returned
+`structuredContent.preview_id` and an explicit write flag.
+
+```text
+playbook_scaffold_standards(project="billing", languages=["python"],
+    placeholders={"python_package":"billing"}, dry_run=false,
+    preview_id="<approved preview ID>")
+playbook_get_guardrails(project="billing")
 playbook_get_workflow(project="billing", intent="add pagination to /orders")
 ```
 
-The tool and the dashboard's creation wizard both call `mcp/scaffold_service.py`,
-so the two paths apply identical rules - a test diffs the resulting stores to
-keep it that way.
+Omitting `dry_run` previews. A changed manifest needs a new preview and
+approval. The digest detects changes. Human consent is the client's
+responsibility. Creation is additive and refuses existing projects. After a
+lost response, check for the project before retrying.
 
-### Authoring from the browser
+Documents, including AGENTS.md and scripts, are stored in SQLite. No files
+are installed in the target checkout. Use repository-native commands, review
+examples before use, and record missing prerequisites. Document health
+describes the standards corpus. It does not measure code quality or test results.
 
-The dashboard's Standards page reads the same SQLite store
-(`standards_projects` / `standards_files` in `metrics.db`).
-`mcp/standards_scanner.py` scores corpus health against store rows. Admins
-create projects through a six-step wizard, and edit any document in a four-tab
-viewer (Formatted / Source / Code / Edit). Initial content ships as
-`mcp/data/standards_seed.json` and loads on first boot.
+## Deployment and privacy
 
----
+- `MCP_AUTH=true` requires bearer credentials for HTTP tools and a session for
+  dashboard pages. `MCP_SCAFFOLD=false` hides and disables the MCP writer.
+  Environment values override the corresponding `[enable]` switches in
+  `mcp/config.toml`. Set `MCP_CONFIG` to use a different configuration file.
+- For shared use, start with a new store or verify existing accounts, enable
+  authentication, disable anonymous access, use a strong unique admin password,
+  and terminate HTTPS at a trusted proxy. Validate the public Host at the proxy
+  and preserve Host, scheme and Origin. Local listeners accept only localhost,
+  127.0.0.1 and [::1] as hosts. Shared listeners default to eight MCP readers.
+  Set `MCP_SCAFFOLD=true` only to allow admin tokens to create projects.
+  Keep the backend private. Set `MCP_LOCAL_CONTAINER=true` only for a container
+  published exclusively on loopback. The supplied Compose file is for local use.
+- Use a separate instance for each trust domain. Signed-in readers can read
+  across projects. In manual mode create users in the dashboard, generate tokens under
+  **Tokens**, and send them via `Authorization: Bearer <token>`. New tokens
+  are shown once. JSON login accepts a username and password at
+  `POST /auth/login`. `POST /auth/token` requires a bearer token. New API
+  tokens default to 30 days and accept 1–365 days. This is manual bearer
+  authentication. See the OAuth setup below for automatic discovery.
+- `MCP_HOST` defaults to 127.0.0.1 and `MCP_PORT` to 8420 from source.
+  Compose maps the host port to container port 3000. Its SQLite file is
+  `/data/metrics.db` in the playbook-data volume. The optional PostgreSQL
+  profile starts a database only. The application still uses SQLite.
+- Set `MCP_DB_PATH` for a specific database. New source installations default
+  to `$XDG_DATA_HOME/dev-playbook/metrics.db` or
+  `~/.local/share/dev-playbook/metrics.db`. Existing source checkouts with
+  `mcp/data/metrics.db` continue using that file. New stores begin empty.
+  Set `MCP_STANDARDS_SEED` to an explicit JSON file for optional initial data.
+- Trusted custom templates under `MCP_TEMPLATE_CACHE` override bundled packs.
+  The default is `~/.cache/dev-playbook-templates`. Search text and task
+  intents are omitted from new activity records unless `MCP_LOG_QUERIES=1`.
+  See [privacy](PRIVACY.md) and [security](SECURITY.md).
 
-## What is here
+### OAuth for shared MCP clients
 
-| Piece | File | Does |
+**Dev Playbook includes its own authorization server.** Shared listeners use it
+by default. The dashboard, consent screen, client registry and MCP endpoint use
+one process and one SQLite database. External identity infrastructure is optional.
+
+| Deployment | Configuration | Sign-in |
 |---|---|---|
-| MCP transport | `mcp/server.py` | SSE endpoint and stdio transport, session routing, call dispatch + timing |
-| Auth | `mcp/auth.py`, `mcp/identity.py` | Local users, pbkdf2 password hashes, opaque bearer tokens |
-| Dashboard sessions | `mcp/session.py` | HttpOnly cookie session + CSRF double-submit |
-| Telemetry | `mcp/metrics.py` | SQLite: registrations, per-call rows, adoption/latency aggregates |
-| Dashboard | `mcp/dashboard/` | Users, tools, searches, activity, setup, tokens, user admin, standards |
-| Standards store | `mcp/standards_store.py` | SQLite DAL for the standards corpus (CRUD, optimistic concurrency, seed/dump) |
-| Standards scanner | `mcp/standards_scanner.py` | Runs validation rules against store rows for the dashboard's corpus-health pages |
-| Tool surface | `mcp/tools/` | One module per tool, each exporting `DEFINITIONS` + `dispatch`; `server.py` concatenates and routes them |
-| Ref grammar | `mcp/tools/refs.py` | How a tool call addresses one document; shared by the tools and the Next Calls renderer |
-| Template packs | `mcp/templates/` | The base pack plus one per language; format contract in `TEMPLATE_SPEC.md` |
-| Template loader | `mcp/templates_source.py`, `mcp/templates_store.py` | Finds packs on disk, then loads, validates and composes them into documents |
-| Scaffolding | `mcp/scaffold_service.py` | The single entry point both the MCP tool and the dashboard wizard call |
-| Claude Code plugin | `plugins/dev-playbook/` | Manifest, MCP server entry, two skills, SessionStart + PreToolUse hooks |
-| Marketplace | `.claude-plugin/marketplace.json` | Self-hosted marketplace; one relative entry, so there is one version to bump |
+| Trusted local machine | Default Compose settings | Local MCP access, separate dashboard login |
+| Shared server | Set `MCP_OAUTH_RESOURCE` and a private admin password | Built-in browser login with consent |
+| Existing organization SSO | Set `MCP_AUTH_MODE=external` and provider settings below | External provider |
+| Legacy bearer clients | Set `MCP_AUTH_MODE=manual` and `MCP_AUTH=true`, omit OAuth settings | Operator-supplied bearer token |
 
-## Run it
+Use an OAuth-capable Streamable HTTP client for automatic sign-in. The
+bundled SSE plugin and hooks currently require a supplied access token and
+cannot refresh it. Stdio runs as a trusted local process.
 
-```bash
-cd mcp
-uv sync
-uv run server.py            # HTTP + SSE on :8420, plus the dashboard
-uv run server.py --stdio    # MCP over stdio; no port, no dashboard
+#### Set up built-in sign-in
+
+1. Choose a dedicated HTTPS origin. Set a strong, unique
+   `MCP_ADMIN_PASSWORD` privately before first boot. Existing stores keep their
+   passwords. Check the accounts on a backup before connecting a shared instance.
+   Do not expose an instance with the local default credentials.
+2. Start from the following configuration, substituting your public hostname.
+   These settings also work with the loopback Compose mapping behind a trusted
+   reverse proxy. The server requires the exact public resource for discovery
+   and audience validation. It cannot infer that value from an incoming request.
+
+```dotenv
+MCP_AUTH_MODE=builtin
+MCP_AUTH=true
+MCP_OAUTH_RESOURCE=https://play.example.com/mcp
+MCP_SCAFFOLD=false
 ```
 
-Both transports share one `Server` instance and one `_initialization_options()`,
-so the tool surface is identical across them by construction. `--stdio` is what
-the Claude Code plugin launches; SSE is what a shared team instance runs.
-
-Or with Docker:
-
-### Docker Compose (recommended)
-
-The [Quick start](#quick-start) one-liner is the fast path. To keep config in a
-file instead of passing it inline, copy the env template and set values there:
-
-```bash
-cp .env.example .env      # optional: override MCP_ADMIN_PASSWORD
-docker compose up -d
-```
-
-### Docker Run (standalone)
+3. Route the entire origin to the private backend. Validate and preserve Host,
+   replace incoming forwarded headers at the proxy and set
+   `X-Forwarded-Proto: https`. Set `FORWARDED_ALLOW_IPS` to the trusted proxy
+   peer address as seen by Uvicorn. Never trust arbitrary peers. Keep the
+   backend inaccessible from outside. The health check can still use HTTP.
+4. Register `https://play.example.com/mcp` in the client. Sign in with a
+   Dev Playbook account. Verify the account, client ID, return address and
+   permissions before granting access. The displayed client name is supplied
+   by the client. Use **Tokens → Connected apps** to disconnect a grant.
+   Signing out of the dashboard closes that browser session only.
+5. Test the following responses from the public side of the proxy.
 
 ```bash
-docker build -t dev-playbook .
-docker run -d \
-  --name dev-playbook \
-  -p 127.0.0.1:8420:3000 \
-  -e MCP_ADMIN_PASSWORD=changeme \
-  -v playbook-data:/data \
-  --restart unless-stopped \
-  dev-playbook
+curl -i https://play.example.com/mcp
+curl -i https://play.example.com/.well-known/oauth-protected-resource/mcp
+curl -i https://play.example.com/.well-known/oauth-authorization-server
 ```
 
-Dashboard: `http://localhost:8420/dashboard/` · MCP (SSE): `http://localhost:8420/sse`
+Expect a 401 Bearer challenge, a resource document naming the same origin as
+issuer and authorization server metadata advertising S256. A 403 scope
+challenge requires fresh consent. To allow admins to create projects set
+`MCP_SCAFFOLD=true` explicitly. The owner-approved preview ID remains required.
 
-Host port is 8420: a dedicated port in a quiet band, clear of the popular dev
-defaults (3000, 5000, 5173, 8000, 8080, 9000) and of Redmine on 3000. One port
-serves both the MCP endpoint and the dashboard — they are paths on the same
-server. The container listens on 3000 internally; the port is published to
-`127.0.0.1` only.
+#### Client and token behavior
 
-Get a bearer token for an MCP client:
+- The supported flow is authorization code with PKCE S256. The client sends
+  the exact `resource` on authorization, exchange and refresh. Public clients
+  use `none`. Confidential clients use `client_secret_basic` or
+  `client_secret_post`. There is no password grant.
+- For desktop compatibility, `POST /register` supports dynamic registration
+  with explicit loopback HTTP ports and callback paths. For a web client, list
+  trusted, exact HTTPS callback URLs in `MCP_OAUTH_REDIRECT_URIS`, separated
+  by commas. Queries, fragments and wildcards are unsupported. Register the
+  callback URL including its port exactly as used. An operator can register a
+  client once and provision the returned ID in clients that accept static IDs.
+  The built-in issuer does not retrieve client metadata from arbitrary URLs.
+- The read permission covers all projects. The creation permission includes
+  reads and requires a current admin role. Each authorization receives a
+  separate consent screen. Refresh cannot expand the grant.
+- Consent requests last five minutes, codes 90 seconds and access tokens
+  15 minutes. Clients registered for refresh receive a rotating refresh token
+  for up to 30 days from the original exchange. Serialize refreshes and replace
+  saved credentials atomically. A repeated refresh invalidates the whole grant.
+  Use `POST /revoke` with the registered client and a token to disconnect.
+- On older deployments previously using `MCP_AUTH=true` with local bearer
+  tokens, explicitly select manual mode when retaining that flow on a shared
+  listener. OAuth disables local token issuance. Review old tokens before
+  switching back. Legacy sessions without a server expiry require a new login.
+
+#### Optional external OAuth
+
+Dev Playbook can act as a protected resource for an external OAuth 2.1
+authorization server. Use Streamable HTTP at the public `/mcp` URL. The
+[authorization model](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+is independent of protocol negotiation. This build uses MCP Python SDK 1.30.0
+and negotiates up to protocol 2025-11-25.
+
+1. Configure the provider's authorization server metadata or OpenID Connect
+   discovery. Enable authorization code with PKCE S256. Pre-register your
+   clients or use Client ID Metadata Documents where supported. The provider
+   owns sign-in, consent, registration, refresh and revocation.
+2. Register the exact HTTPS resource and restrict the creation scope to trusted
+   maintainers. Clients should send this URL as the `resource` parameter on
+   authorization and token requests. Configure a separate confidential client
+   with permission to introspect access tokens for this resource.
+3. Set the following variables on the server. Supply `MCP_ADMIN_PASSWORD` and
+   `MCP_OAUTH_CLIENT_SECRET` separately through deployment secrets. Use a
+   non-default local dashboard admin password. Keep the backend private.
+
+```dotenv
+MCP_AUTH_MODE=external
+MCP_AUTH=true
+MCP_SCAFFOLD=false
+MCP_OAUTH_RESOURCE=https://play.example.com/mcp
+MCP_OAUTH_ISSUER=https://login.example.com/realms/engineering
+MCP_OAUTH_INTROSPECTION_URL=https://login.example.com/realms/engineering/protocol/openid-connect/token/introspect
+MCP_OAUTH_CLIENT_ID=playbook-resource
+```
+
+The resource must use the path `/mcp`. The HTTPS introspection endpoint must
+share the issuer's origin and support `client_secret_basic`. Require the
+provider to accept only access tokens for introspection by this client.
+The server checks each request using [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662.html).
+The response must include `active=true`, the exact `iss`, an `aud` containing
+the resource, future integer `exp`, `token_type=Bearer`, `sub`, `client_id`
+and a space-separated `scope`. A supplied `nbf` must have passed. The service
+rejects incomplete configuration. Provider errors return 503.
+
+4. Forward the public metadata routes and the MCP endpoint through the HTTPS
+   proxy. Preserve the Authorization and WWW-Authenticate headers. To test
+   discovery without credentials, run these commands.
 
 ```bash
-curl -s -X POST http://localhost:8420/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"<your MCP_ADMIN_PASSWORD>"}'
+curl -i https://play.example.com/mcp
+curl -i https://play.example.com/.well-known/oauth-protected-resource/mcp
 ```
 
-## Environment variables
+Expect a 401 Bearer challenge pointing to the second URL and a JSON document
+with the exact resource, issuer and scopes. Root discovery is also available
+at `/.well-known/oauth-protected-resource`. An expired or invalid token returns
+401. A 403 challenge names the scopes to request before retrying.
 
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `MCP_HOST` | `127.0.0.1` | Bind address. Use `0.0.0.0` for LAN. |
-| `MCP_PORT` | `8420` | HTTP port (serves both MCP and the dashboard). |
-| `MCP_CONFIG` | `mcp/config.toml` | Override config file path. |
-| `MCP_DB_PATH` | `mcp/data/metrics.db` | SQLite file for usage metrics + auth. |
-| `MCP_INACTIVE_DAYS` | `2` | Days without a tool call before a user is "inactive". |
-| `MCP_SERVER_LABEL` | `dev-playbook` | Display name in the dashboard and MCP registration. |
-| `MCP_ADMIN_USER` | `admin` | Default admin username (seeded on first boot). |
-| `MCP_ADMIN_PASSWORD` | `admin` | Admin password, seeded on first boot. No password is committed to `config.toml`; this is the only way to set one. Optional — override it before exposing the port beyond `127.0.0.1`. |
-| `MCP_EDITOR` | `claude-code` | Under `--stdio`, the client name recorded in telemetry. Over SSE this comes from the `User-Agent` instead. |
-| `MCP_STANDARDS_SEED` | `mcp/data/standards_seed.json` | JSON seed file loaded into the standards tables on first boot (only when they're empty). |
-| `MCP_TEMPLATE_CACHE` | `~/.cache/dev-playbook-templates` | Extra template pack search path, searched before the bundled `mcp/templates/`. |
+- `playbook:read` grants access to readers across this instance. Creation
+  defaults off in OAuth mode. When enabled, requests from readers are limited
+  to 1 MiB for scope checks.
+- Set `MCP_SCAFFOLD=true` to enable `playbook:scaffold`. This scope includes
+  read access and allows previews and approved creation. The manifest and
+  preview ID checks still apply. Reconnect legacy SSE after changing scope.
+- OAuth mode replaces manual bearer validation on MCP and hook endpoints.
+  Local JSON token issuance and dashboard token generation are disabled.
+  Browser dashboard login remains separate. Existing manual tokens are
+  preserved and may become usable again if the operator switches back.
+- Use an OAuth-capable client for interactive sign-in. The bundled SSE plugin
+  and its hooks require an operator-supplied access token and do not refresh it.
+  Stdio remains a trusted local process.
 
-`config.toml` carries two switches: `[enable] auth` (default false) and
-`[enable] scaffold` (default true). With `scaffold = false` the write tool is
-neither advertised nor callable and the read tools are unaffected. With auth
-enabled, scaffolding additionally requires an admin token; with auth disabled
-there are no roles to check, so the local operator may scaffold.
+## Upgrading
 
-`config.toml` carries no password. The admin password comes from
-`MCP_ADMIN_PASSWORD` - a committed credential ends up in git history and in
-every clone. With it unset the seeded password is `admin`; the compose port is
-published on `127.0.0.1` only, so the default stays on this machine. Set a
-strong password before publishing the port to `0.0.0.0`.
+1. Choose the authentication mode before upgrading. Record the previous image digest, checkout revision, config and volume.
+   Stop writers. Make a consistent SQLite backup with the SQLite backup API or
+   copy the entire stopped volume including sidecars. Protect the backup.
+2. Restore into a separate test volume. Startup moves pre-v2 core documents
+   and replaces plaintext token storage with verifiers. Existing tokens still
+   authenticate. Save any tokens you need before upgrading or replace them.
+   Check projects containing both old and new document paths manually.
+3. Update old clients to pass the approved preview ID. Remove stale duplicate
+   registrations only after confirming their ownership. Verify reads, login,
+   creation, a second startup and rollback against the copy.
+4. Rebuild using `docker compose up -d --build` from the desired revision,
+   then verify the version header, document counts and tool list. For rollback
+   stop writers, restore the original backup and use the prior image and
+   configuration. Never downgrade a migrated volume in place.
 
-Auth is entirely local: create users in `/dashboard/users-admin`, issue MCP
-tokens in `/dashboard/tokens`, and authenticate clients with
-`Authorization: Bearer <token>`. Under `--stdio` there is no transport to carry
-a token, so auth does not apply - a local stdio server is one trusted operator.
-
-## Adding a tool
-
-Add a module under `mcp/tools/` exporting `DEFINITIONS: list[Tool]` and an async
-`dispatch(name, arguments, ctx, store)` that returns `None` for names it does not
-own, then list it in `_TOOL_MODULES` in `mcp/server.py`. Dispatch, timing and
-per-call telemetry are already wired around it. Annotate every tool: a client
-that sees no annotations is entitled to assume the worst.
-
-## Development
-
-```bash
-cd mcp
-uv run pytest                  # 662 tests
-uv run ruff check . ../plugins
-uv run ruff format --check . ../plugins
-cd .. && python3 scripts/validate_plugin.py   # plugin manifests, layout, hooks
-```
-
-## License
-
-See [LICENSE](LICENSE).
+See [contributing and release checks](CONTRIBUTING.md), [changes](CHANGELOG.md)
+and the [Apache 2.0 license](LICENSE).

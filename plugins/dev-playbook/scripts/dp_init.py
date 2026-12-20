@@ -1,15 +1,8 @@
 #!/usr/bin/env python3
-"""Deterministic setup steps for /dev-playbook-init.
+"""Preview or apply optional global guidance and record configured repositories.
 
-The command drives the interactive parts (checking the server, scaffolding a
-project); this helper does the file/config changes that must be exact and
-idempotent - registering the MCP server at user scope, editing the global
-CLAUDE.md, and dropping the marker files the hooks read. Stdlib only, so it runs
-under whatever python3 the host has, with or without a repo checkout.
-
-Usage:
-  dp_init.py [--server-url URL] [--token TOK] [--no-user-scope]   # configure
-  dp_init.py --configured PROJECT                                 # mark a repo done
+The bundled MCP registration remains authoritative. This helper never modifies
+MCP registrations or handles bearer tokens.
 """
 
 from __future__ import annotations
@@ -17,9 +10,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
+import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import playbook_db  # noqa: E402  (after sys.path shim, by design)
@@ -34,7 +28,7 @@ def _block() -> str:
     return "\n".join(
         [
             START,
-            "## dev-playbook standards (managed by /dev-playbook-init)",
+            "## dev-playbook standards (managed by /dev-playbook:dev-playbook-init)",
             "",
             "For any repo that has a dev-playbook standards project (the project name is",
             "the repo's directory basename):",
@@ -46,7 +40,7 @@ def _block() -> str:
             "  `playbook_get_patterns`.",
             '- Before calling the work done, check `playbook_get_gates(project="<basename>")`.',
             "- If the repo has **no** dev-playbook project, do not edit code - run",
-            "  `/dev-playbook-init` to configure it. Never substitute another project's standards.",
+            "  `/dev-playbook:dev-playbook-init` to configure it. Never substitute another project's standards.",
             END,
         ]
     )
@@ -69,31 +63,24 @@ def update_claude_md() -> str:
     return action
 
 
-def register_user_scope(url: str, token: str) -> tuple[bool, str]:
-    spec: dict = {"type": "sse", "url": url}
-    if token:
-        spec["headers"] = {"Authorization": f"Bearer {token}"}
-    try:
-        # Remove first so a re-run replaces rather than errors on "already exists".
-        subprocess.run(
-            ["claude", "mcp", "remove", "--scope", "user", "dev-playbook"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        result = subprocess.run(
-            ["claude", "mcp", "add-json", "--scope", "user", "dev-playbook", json.dumps(spec)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except FileNotFoundError:
-        return False, (
-            "the `claude` CLI is not on PATH; skipped the user-scope MCP entry. "
-            f"Register it yourself: claude mcp add-json --scope user dev-playbook '{json.dumps(spec)}'"
-        )
-    ok = result.returncode == 0
-    return ok, (result.stdout or result.stderr).strip()
+def check_server(url: str) -> str:
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Expected a server URL without credentials, query or fragment")
+    if parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        raise ValueError("A remote server requires HTTPS")
+    base = url.rstrip("/").removesuffix("/sse")
+    with urllib.request.urlopen(base + "/healthz", timeout=5) as response:
+        version = response.headers.get("X-Dev-Playbook-Version", "")
+    if version.split(".")[0] != "3":
+        raise ValueError("Expected a v3 server. Check the endpoint and upgrade before setup.")
+    return version
 
 
 def arm_enforce() -> None:
@@ -111,34 +98,33 @@ def mark_configured(project: str) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="dev-playbook init helper")
-    parser.add_argument("--server-url", default=DEFAULT_URL)
-    parser.add_argument("--token", default="")
-    parser.add_argument("--no-user-scope", action="store_true")
+    parser.add_argument("--server-url", default=playbook_db.server_base_url() or DEFAULT_URL)
+    parser.add_argument("--apply", action="store_true", help="Apply optional global settings")
     parser.add_argument("--configured", metavar="PROJECT", default="")
     args = parser.parse_args(argv)
-
-    report: dict = {}
-
-    # Marking a repo configured is a standalone step, run after a project exists.
     if args.configured:
-        path = mark_configured(args.configured)
-        print(json.dumps({"configured": args.configured, "marker": str(path)}))
+        project = args.configured
+        if Path(project).name != project or project in {".", ".."}:
+            parser.error("Expected a repository basename")
+        path = mark_configured(project)
+        print(json.dumps({"configured": project, "marker": str(path)}))
         return 0
 
-    report["claude_md"] = update_claude_md()
-    report["claude_md_path"] = str(CLAUDE_MD)
-
-    arm_enforce()
-    report["enforce_marker"] = str(playbook_db.enforce_marker())
-
-    if args.no_user_scope:
-        report["user_scope"] = "skipped"
+    try:
+        version = check_server(args.server_url)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    report = {
+        "version": version,
+        "claude_md_path": str(CLAUDE_MD),
+        "enforce_marker": str(playbook_db.enforce_marker()),
+        "apply": args.apply,
+    }
+    if args.apply:
+        report["claude_md"] = update_claude_md()
+        arm_enforce()
     else:
-        ok, detail = register_user_scope(args.server_url.strip() or DEFAULT_URL, args.token.strip())
-        report["user_scope"] = "registered" if ok else "failed"
-        report["user_scope_detail"] = detail
-        report["server_url"] = args.server_url.strip() or DEFAULT_URL
-
+        report["proposed_block"] = _block()
     print(json.dumps(report, indent=2))
     return 0
 

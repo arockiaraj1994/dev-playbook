@@ -227,7 +227,8 @@ async def test_find_type_filter_restricts_to_a_family(store: StandardsStore):
 
 async def test_find_no_match_suggests_widening(store: StandardsStore):
     body, ctx = await run(find, store, project="billing", query="zzzzqqqx")
-    assert ctx.status == "error"
+    assert ctx.status == "ok"
+    assert ctx.total == 0
     assert "no query" in body
 
 
