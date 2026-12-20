@@ -87,6 +87,9 @@ class Rule:
     # document carries the concise body; authoring help does not change its hash.
     help_text: str = ""
     example: RuleExample | None = None
+    # Namespaced ids of rules in the same pack that this rule depends on. Only
+    # used to warn when a selection keeps this rule but drops one it requires.
+    requires: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -203,6 +206,18 @@ def _parse_help(value: object, local_id: str, where: Path) -> str:
     return value.strip()
 
 
+def _parse_requires(value: object, pack_id: str, local_id: str, where: Path) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list) or not all(
+        isinstance(v, str) and v.strip() and ":" not in v for v in value
+    ):
+        raise TemplateError(
+            f"{where}: rule '{local_id}' 'requires' must be a list of local rule ids"
+        )
+    return tuple(f"{pack_id}:{v.strip()}" for v in value)
+
+
 def _parse_example(
     value: object, local_id: str, where: Path, default_lang: str
 ) -> RuleExample | None:
@@ -272,6 +287,7 @@ def _parse_rules(
                 source=str(entry.get("source", "")).strip(),
                 help_text=_parse_help(entry.get("help"), local, where),
                 example=_parse_example(entry.get("example"), local, where, default_lang),
+                requires=_parse_requires(entry.get("requires"), pack_id, local, where),
             )
         )
     if not rules:
@@ -445,6 +461,13 @@ def validate(pack: Pack) -> None:
                     f"in {contribution.contributes_to} and {seen[rule.id]}"
                 )
             seen[rule.id] = contribution.contributes_to
+
+    for rule in pack.all_rules:
+        if unknown := [r for r in rule.requires if r not in seen or r == rule.id]:
+            raise TemplateError(
+                f"pack '{pack.id}': rule '{rule.local_id}' requires unknown rule(s) "
+                f"{', '.join(unknown)}"
+            )
 
     owned = {d.doc for d in pack.rule_docs}
     clashes = owned & set(pack.plain_docs)

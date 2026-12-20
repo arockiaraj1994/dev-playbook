@@ -8,6 +8,31 @@ changes after 1.0.0 will bump the **major**.
 
 ## [Unreleased]
 
+### Checkout-aware language templates
+
+- **Generated output changed.** Every rule line now carries its rule ID and
+  severity (`` `python:annotate-every-function` [hard] ``), and shared
+  guardrails are listed first. Projects created earlier will show differences
+  when compared against the templates. Review them before re-applying.
+- **Renamed placeholders.** The Java and Kotlin packs take `java_package` and
+  `kotlin_package` instead of `package`. A plain `package` value is still
+  accepted for both.
+- Describe checkout components (root, manifest, package, toolchain, layout,
+  test and CI commands with their evidence) in the wizard or through
+  `options.components` in `playbook_scaffold_standards`. They are added to
+  `ARCHITECTURE.md` and covered by the preview ID.
+- `options.exclude_rule_ids` removes rules from the pack defaults. The preview
+  lists effective, removed and added rules, and warns when a selected rule's
+  `requires:` dependency was dropped.
+- `playbook_list_templates(language="base")` lists the base pack and
+  `playbook_list_templates(rule_id=...)` returns a rule's help and example.
+- Revised verification scripts, standards, patterns and workflows for all six
+  language packs (template version 1.1.0).
+- The wizard keeps reviewed choices when you go back to edit, rejects
+  project names that differ only by case or separators, and creates only what
+  was reviewed. The session-start and edit hooks keep whole rules within their
+  budget, with the shared secret and logging rules first.
+
 ### Server 3.0.0rc1 and plugin 0.5.0-rc.1
 
 - Prepared GHCR distribution for Linux AMD64 and ARM64. Compose now pulls a

@@ -6,6 +6,7 @@ rules:
     group: must
     severity: hard
     locked: true
+    requires: [dod-mypy-strict]
     title: Give every function parameter and return types
     body: >-
       `mypy --strict` must pass with no `Any` leaking out of a boundary. An

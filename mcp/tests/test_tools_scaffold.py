@@ -341,7 +341,10 @@ async def test_exclusion_is_relative_to_defaults(store):
     )
     assert ctx.status != "error"
     assert "Effective rules: 97" in body
-    assert "python:annotate-every-function still requires strict mypy" in body
+    assert (
+        "python:dod-mypy-strict is not selected, but python:annotate-every-function depends on it"
+        in body
+    )
     assert "Removed defaults: python:dod-mypy-strict" in body
 
 

@@ -642,3 +642,43 @@ def test_authored_language_packs_have_help_for_every_rule(pack_id: str):
 def test_base_pack_has_help_for_every_rule():
     missing = [r.id for r in base_pack().all_rules if not r.help_text]
     assert not missing, f"base: rules without help: {missing}"
+
+
+def test_requires_is_namespaced_within_the_pack(tmp_path: Path):
+    manifest = _rule_pack(tmp_path, [_rule(requires=["other"]), _rule(id="other")])
+    rule = templates_store._load_pack(manifest).all_rules[0]
+
+    assert rule.requires == ("hp:other",)
+
+
+@pytest.mark.parametrize(
+    ("requires", "message"),
+    [
+        (["missing"], "requires unknown rule"),
+        (["r"], "requires unknown rule"),
+        ("other", "must be a list of local rule ids"),
+        (["base:other"], "must be a list of local rule ids"),
+        ([""], "must be a list of local rule ids"),
+    ],
+)
+def test_bad_requires_is_rejected(tmp_path: Path, requires, message):
+    manifest = _rule_pack(tmp_path, [_rule(requires=requires), _rule(id="other")])
+
+    with pytest.raises(TemplateError, match=message):
+        templates_store._load_pack(manifest)
+
+
+def test_requires_warning_only_when_the_dependency_is_dropped():
+    kept = svc.prepare(["python"], "kept", {"python_package": "kept"})
+    assert not any("depends on" in w for w in kept.selection_warnings)
+
+    dropped = svc.prepare(
+        ["python"],
+        "dropped",
+        {"python_package": "dropped"},
+        excluded_rule_ids={"python:dod-mypy-strict"},
+    )
+    assert dropped.selection_warnings == [
+        "python:dod-mypy-strict is not selected, but python:annotate-every-function "
+        "depends on it; keep both or neither."
+    ]

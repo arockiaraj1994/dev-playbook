@@ -117,15 +117,17 @@ class ScaffoldResult:
     def selection_warnings(self) -> list[str]:
         changes = self.rule_changes
         warnings = []
-        if (
-            "python:dod-mypy-strict" in changes["removed"]
-            and "python:annotate-every-function" in changes["effective"]
-        ):
-            warnings.append(
-                "python:dod-mypy-strict was removed from the checklist, but locked "
-                "python:annotate-every-function still requires strict mypy."
-            )
         effective = set(changes["effective"])
+        for pack in self.packs:
+            for rule in pack.all_rules:
+                if rule.id not in effective:
+                    continue
+                for required in rule.requires:
+                    if required not in effective:
+                        warnings.append(
+                            f"{required} is not selected, but {rule.id} "
+                            "depends on it; keep both or neither."
+                        )
         for pack in self.languages:
             components = [c for c in self.components if c["language"] == pack.id]
             if not components or any(c["layout"] != "existing" for c in components):

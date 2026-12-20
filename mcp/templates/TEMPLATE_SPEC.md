@@ -99,6 +99,8 @@ rules:
     default: true              # pre-ticked in the picker (default: true)
     locked: false              # true = cannot be unticked (implies default)
     source: OWASP C2           # optional attribution, shown in the rule table
+    requires: [other-rule]     # optional local ids in this pack; the preview warns if
+                               # this rule is selected and one of these is not
     help: >-                   # optional long-form help, wizard picker and rule-ID lookup
       A secret in source is a secret in every clone, fork and CI log, and git
       history keeps it long after the line is deleted.
