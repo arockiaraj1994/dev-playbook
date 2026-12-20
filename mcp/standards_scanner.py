@@ -297,7 +297,11 @@ def _file_status(row: FileRow) -> FileStatus:
 
 async def scan_project(store: StandardsStore, project_name: str) -> ProjectStatus:
     """Scan a single standards project and return its health status."""
-    rows = await store.list_files(project_name)
+    return scan_rows(await store.list_files(project_name), project_name)
+
+
+def scan_rows(rows: list[FileRow], project_name: str) -> ProjectStatus:
+    """Check a single consistent snapshot, including unsaved previews."""
     present_paths = {r.relative_path for r in rows}
 
     missing: list[str] = []

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_macros.html" as ui %}
 {% block title %}{{ status.project }} - Standards{% endblock %}
 {% block head_extra %}
 <link rel="stylesheet" href="/dashboard/static/vendor/codemirror.min.css">
@@ -16,20 +17,23 @@
     </h1>
     <p class="page-sub">{{ status.total_files }} indexed file{{ '' if status.total_files == 1 else 's' }}</p>
     <div class="sd-legend">
-      <span class="badge green"><span class="badge-dot"></span>{{ status.counts.green }} green</span>
-      <span class="badge amber"><span class="badge-dot"></span>{{ status.counts.amber }} amber</span>
-      <span class="badge red"><span class="badge-dot"></span>{{ status.counts.red }} red</span>
+      <span class="badge green"><span class="badge-dot"></span>{{ status.counts.green }} healthy</span>
+      <span class="badge amber"><span class="badge-dot"></span>{{ status.counts.amber }} to review</span>
+      <span class="badge red"><span class="badge-dot"></span>{{ status.counts.red }} need action</span>
       {% if status.missing_required %}
         <span class="badge red">{{ status.missing_required|length }} missing required</span>
       {% endif %}
     </div>
   </div>
+  <div class="page-actions">
+  <a class="btn" href="/dashboard/?project={{ status.project|urlencode }}">Open in Studio</a>
   {% if is_admin %}
   <a href="/dashboard/standards/{{ status.project }}/new" class="btn btn-primary" style="align-self:flex-start">
     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     New doc
   </a>
   {% endif %}
+  </div>
 </div>
 
 {% if status.missing_required %}
@@ -49,6 +53,7 @@
 {% macro file_card(fs, display_path) %}
 {% set kind = kind_by_path.get(fs.relative_path, 'markdown') %}
 <div class="file-card file-{{ fs.indicator }}"
+     data-entry="{{ fs.relative_path }} {{ fs.title }}" data-health="{{ fs.indicator }}"
      data-project="{{ status.project }}"
      data-path="{{ fs.relative_path }}"
      data-kind="{{ kind }}"
@@ -56,53 +61,14 @@
      data-raw-b64="{{ raw_by_path.get(fs.relative_path, '') }}"
      data-body-b64="{{ body_by_path.get(fs.relative_path, '') }}">
   <button type="button" class="file-summary" aria-haspopup="dialog">
-    <span class="indicator-dot indicator-{{ fs.indicator }}"
-          title="{{ fs.indicator|capitalize }} – {{ fs.failed|length }} rule(s) failing"></span>
-    <code class="file-path">{{ display_path }}</code>
+    {{ ui.icon('file') }}
+    <span class="document-title"><code class="file-path">{{ display_path }}</code>
+    {% if fs.summary %}<span class="doc-summary">{{ fs.summary }}</span>{% endif %}</span>
+    {{ ui.health(fs.indicator) }}
+    {{ ui.chevron() }}
   </button>
   <template class="file-detail-template">
-    {% if fs.summary %}<p class="file-desc">{{ fs.summary }}</p>{% endif %}
-
-    <div class="sd-panels">
-      {% if kind == 'markdown' %}
-      <div class="sd-panel">
-        <h4>Frontmatter</h4>
-        {% if fs.frontmatter %}
-        <div class="sd-chip-row">
-          {% for key, value in fs.frontmatter.items() %}
-          <span class="sd-chip" title="{{ value|fm_value }}"><span class="sd-chip-key">{{ key }}</span>{{ value|fm_value }}</span>
-          {% endfor %}
-        </div>
-        {% else %}
-        <p class="muted" style="font-size:.8125rem">No frontmatter.</p>
-        {% endif %}
-      </div>
-      {% endif %}
-      <div class="sd-panel">
-        <h4>Rules</h4>
-        <div class="sd-chip-row">
-          {% for r in fs.rules %}
-          <span class="sd-chip sd-chip-rule {% if r.passed %}rule-pass{% else %}rule-fail{% endif %}" title="{{ r.message }}">
-            <span class="indicator-dot indicator-{{ 'green' if r.passed else ('red' if r.severity == 'hard' else 'amber') }}"></span>
-            <span class="rule-id mono">{{ r.rule_id }}</span>
-            <span class="rule-severity">{{ r.severity }}</span>
-          </span>
-          {% endfor %}
-        </div>
-      </div>
-    </div>
-
-    {% if is_admin %}
-    <div style="display:flex;gap:.5rem;margin:12px 0">
-      <form method="post" action="/dashboard/standards/{{ status.project }}/{{ fs.relative_path }}/delete"
-            onsubmit="return confirm('Delete {{ fs.relative_path }}? This cannot be undone.');" style="margin:0">
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-        <button type="submit" class="btn btn-ghost" style="color:var(--red-700,#b91c1c)">Delete</button>
-      </form>
-    </div>
-    {% endif %}
-
-    <div class="sd-tabs" role="tablist">
+    <div class="sd-tabs" role="tablist" aria-label="Document view">
       {% if kind == 'markdown' %}<button type="button" class="sd-tab is-active" data-tab="formatted">Formatted</button>{% endif %}
       <button type="button" class="sd-tab {{ 'is-active' if kind != 'markdown' }}" data-tab="source">Source</button>
       {% if is_admin %}<button type="button" class="sd-tab" data-tab="edit">Edit</button>{% endif %}
@@ -122,46 +88,70 @@
       </div>
     </div>
     {% endif %}
+    <details class="file-metadata">
+      <summary>Document checks and metadata</summary>
+    <div class="sd-panels">
+      {% if kind == 'markdown' %}
+      <div class="sd-panel">
+        <h2>Frontmatter</h2>
+        {% if fs.frontmatter %}
+        <div class="sd-chip-row">
+          {% for key, value in fs.frontmatter.items() %}
+          <span class="sd-chip" title="{{ value|fm_value }}"><span class="sd-chip-key">{{ key }}</span>{{ value|fm_value }}</span>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted" style="font-size:.8125rem">No frontmatter.</p>
+        {% endif %}
+      </div>
+      {% endif %}
+      <div class="sd-panel">
+        <h2>Rules</h2>
+        <div class="sd-chip-row">
+          {% for r in fs.rules %}
+          <span class="sd-chip sd-chip-rule {% if r.passed %}rule-pass{% else %}rule-fail{% endif %}" title="{{ r.message }}">
+            <span class="indicator-dot indicator-{{ 'green' if r.passed else ('red' if r.severity == 'hard' else 'amber') }}"></span>
+            <span class="rule-id mono">{{ r.rule_id }}</span>
+            <span class="rule-severity">{{ r.severity }} · {{ 'pass' if r.passed else 'fail' }}</span>
+          </span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    {% if is_admin %}
+    <div style="display:flex;gap:.5rem;margin:12px 0">
+      <form method="post" action="/dashboard/standards/{{ status.project }}/{{ fs.relative_path }}/delete"
+            onsubmit="return confirm('Delete this document permanently?');" style="margin:0">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-ghost" style="color:var(--red-700,#b91c1c)">Delete</button>
+      </form>
+    </div>
+    {% endif %}
+
+    </details>
   </template>
 </div>
 {% endmacro %}
 
-{# File tree grouped by folder #}
-<section class="doc-section">
-  <h2>Files</h2>
-  {% set row_groups = ['core', 'patterns', 'workflows', 'gates'] %}
-  {% for group_name, group_files in groups %}
-  <div class="file-group {{ 'file-group-root' if not group_name }} {{ 'file-group-row' if not group_name or group_name in row_groups }}">
-    {% if group_name %}
-    <div class="file-group-head">{{ group_name }}/</div>
-    {% endif %}
-    {% if group_name == 'languages' %}
-    <div class="language-cards">
-      {% for lang_name, lang_files in group_files %}
-      {% set red_count = lang_files|selectattr('indicator', 'equalto', 'red')|list|length %}
-      {% set amber_count = lang_files|selectattr('indicator', 'equalto', 'amber')|list|length %}
-      {% set lang_indicator = 'red' if red_count else ('amber' if amber_count else 'green') %}
-      <div class="language-card">
-        <div class="language-card-head">
-          <span class="indicator-dot indicator-{{ lang_indicator }}"></span>
-          {{ lang_name }}/
-        </div>
-        <div class="language-card-body">
-          {% for fs in lang_files %}
-          {{ file_card(fs, fs.relative_path.split('/', 2)[-1]) }}
-          {% endfor %}
-        </div>
-      </div>
-      {% endfor %}
-    </div>
-    {% else %}
-    {% for fs in group_files %}
-    {% set display_path = fs.relative_path[(group_name|length + 1):] if group_name else fs.relative_path %}
-    {{ file_card(fs, display_path) }}
-    {% endfor %}
-    {% endif %}
+<section class="library">
+  <div class="library-head">
+    <h2>Files <span class="tally">{{ status.total_files }}</span></h2>
+    {{ ui.finder('files') }}
   </div>
+  {% for group_name, group_files in groups %}
+  <section class="file-group">
+    <h3>{{ group_name|capitalize if group_name else 'Project root' }}</h3>
+    {% if group_name == 'languages' %}
+      {% for lang_name, lang_files in group_files %}
+        {% for fs in lang_files %}{{ file_card(fs, fs.relative_path.split('/', 1)[-1]) }}{% endfor %}
+      {% endfor %}
+    {% else %}
+      {% for fs in group_files %}{{ file_card(fs, fs.relative_path.split('/', 1)[-1]) }}{% endfor %}
+    {% endif %}
+  </section>
   {% endfor %}
+  <p id="no-matches" class="empty" hidden role="status">No matching files. Try a different path or status.</p>
 </section>
 
 {# Rule catalog reference #}

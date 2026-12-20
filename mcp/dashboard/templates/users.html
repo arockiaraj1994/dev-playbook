@@ -8,7 +8,7 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">Users &amp; adoption</h1>
-    <p class="page-sub">Who's configured, who's actively using the server, and who needs a nudge</p>
+    <p class="page-sub">Activity reflects tool calls recorded by this server.</p>
   </div>
 </div>
 
@@ -27,10 +27,10 @@
     <input id="user-search" placeholder="Search users…" autocomplete="off">
   </div>
   <div class="chip-row" id="user-chips">
-    <span class="chip active" data-filter="all">All</span>
-    <span class="chip" data-filter="active">Active</span>
-    <span class="chip" data-filter="inactive">Inactive</span>
-    <span class="chip" data-filter="never-called">Never called</span>
+    <button type="button" class="chip active" data-filter="all">All</button>
+    <button type="button" class="chip" data-filter="active">Active</button>
+    <button type="button" class="chip" data-filter="inactive">Inactive</button>
+    <button type="button" class="chip" data-filter="never-called">Never called</button>
   </div>
 </div>
 
@@ -54,7 +54,7 @@
       <tbody>
         {% for u in users %}
         <tr data-status="{{ u.status }}">
-          <td>{{ ui.user_link(u.user_name, size=24, font=10) }}</td>
+          <td data-value="{{ u.user_name }}">{{ ui.user_link(u.user_name, size=24, font=10) }}</td>
           <td>
             {% if u.editors %}
               <div class="editor-stack">
@@ -66,8 +66,8 @@
               <span class="muted"> - </span>
             {% endif %}
           </td>
-          <td class="muted">{{ u.first_seen | short_dt }}</td>
-          <td class="muted">{{ u.last_seen | since }}</td>
+          <td data-value="{{ u.first_seen }}" class="muted">{{ u.first_seen | short_dt }}</td>
+          <td data-value="{{ u.last_seen or '' }}" class="muted">{{ u.last_seen | since }}</td>
           <td class="num">{{ u.calls_24h }}</td>
           <td class="num">{{ u.calls_7d }}</td>
           <td>

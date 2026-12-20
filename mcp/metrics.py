@@ -643,34 +643,20 @@ class MetricsStore:
             ).fetchall()
 
             # Main-chart buckets: hourly for the 24h window, daily otherwise
-            if window_days == 1:
-                bucket_rows = conn.execute(
-                    """
-                    SELECT
-                        CAST(strftime('%H', created_at) AS INTEGER) AS bucket,
-                        SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END)  AS ok_count,
-                        SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END) AS err_count
-                    FROM calls
-                    WHERE created_at >= ?
-                    GROUP BY bucket
-                    ORDER BY bucket
-                    """,
-                    (cutoff_24h,),
-                ).fetchall()
-            else:
-                bucket_rows = conn.execute(
-                    """
-                    SELECT
-                        date(created_at) AS bucket,
-                        SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END)  AS ok_count,
-                        SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END) AS err_count
-                    FROM calls
-                    WHERE created_at >= ?
-                    GROUP BY bucket
-                    ORDER BY bucket
-                    """,
-                    (cutoff_window,),
-                ).fetchall()
+            bucket_format = "%Y-%m-%dT%H" if window_days == 1 else "%Y-%m-%d"
+            bucket_rows = conn.execute(
+                """
+                SELECT
+                    strftime(?, created_at) AS bucket,
+                    SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END)  AS ok_count,
+                    SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END) AS err_count
+                FROM calls
+                WHERE created_at >= ?
+                GROUP BY bucket
+                ORDER BY bucket
+                """,
+                (bucket_format, cutoff_window),
+            ).fetchall()
 
             # 7-day daily breakdown by tool family (canonical names)
             daily_rows = conn.execute(
@@ -721,26 +707,20 @@ class MetricsStore:
             never_called: int = adoption_rows["never_called"] or 0
             inactive_users: int = total_users - active_users - never_called
 
-        # Build the filled main-chart series
+        # A rolling period includes two partial calendar buckets. Keep them
+        # distinct so midnight stays in order and the values add up to the KPI.
+        by_bucket = {row["bucket"]: (row["ok_count"], row["err_count"]) for row in bucket_rows}
+        step = timedelta(hours=1) if window_days == 1 else timedelta(days=1)
+        start = datetime.fromisoformat(cutoff_window)
         hourly: list[dict] = []
-        if window_days == 1:
-            by_hour: dict[int, tuple[int, int]] = {
-                r["bucket"]: (r["ok_count"] or 0, r["err_count"] or 0) for r in bucket_rows
-            }
-            for h in range(24):
-                ok, err = by_hour.get(h, (0, 0))
-                hourly.append({"label": f"{h:02d}:00", "ok": ok, "err": err, "total": ok + err})
-        else:
-            by_day: dict[str, tuple[int, int]] = {
-                r["bucket"]: (r["ok_count"] or 0, r["err_count"] or 0) for r in bucket_rows
-            }
-            today_for_series = datetime.now(UTC).date()
-            for offset in range(window_days - 1, -1, -1):
-                d = today_for_series - timedelta(days=offset)
-                ok, err = by_day.get(str(d), (0, 0))
-                hourly.append(
-                    {"label": d.strftime("%d %b"), "ok": ok, "err": err, "total": ok + err}
-                )
+        for offset in range((24 if window_days == 1 else window_days) + 1):
+            bucket = start + offset * step
+            ok, err = by_bucket.get(bucket.strftime(bucket_format), (0, 0))
+            label = bucket.strftime("%H:00" if window_days == 1 else "%d %b")
+            detail = bucket.strftime("%d %b %H:00") if window_days == 1 else label
+            hourly.append(
+                {"label": label, "detail": detail, "ok": ok, "err": err, "total": ok + err}
+            )
 
         # Build 7-day series (last 7 calendar days)
         daily_by_day: dict[str, dict] = {

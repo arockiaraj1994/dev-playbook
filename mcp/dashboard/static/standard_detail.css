@@ -10,43 +10,6 @@
   margin-top: 6px;
 }
 
-/* One card per language (kotlin, python, ...) under the languages/ group,
-   holding that language's standards/testing/anti-patterns files together. */
-.language-cards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.language-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  padding: 10px 12px;
-}
-.language-card-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-subtle);
-  margin-bottom: 8px;
-}
-.language-card-body {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.language-card-body .file-card {
-  flex: 0 1 auto;
-  margin-bottom: 0;
-}
-.language-card-body .file-summary {
-  width: auto;
-}
-
 .sd-panels {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -61,7 +24,7 @@
   background: var(--bg-subtle, #f9fafb);
 }
 
-.sd-panel h4 {
+.sd-panel h2 {
   margin: 0 0 8px;
   font-size: 0.75rem;
   font-weight: 700;
@@ -89,7 +52,8 @@
   color: var(--text, #111827);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap:anywhere;
 }
 
 .sd-chip-key {
@@ -136,7 +100,7 @@
 
 .sd-tabpanel {
   border: 1px solid var(--border, #e5e7eb);
-  border-top: none;
+
   border-radius: 0 0 8px 8px;
   padding: 14px 16px;
   background: var(--surface, #fff);
@@ -165,12 +129,25 @@
 .sd-save-status.is-ok { color: var(--green-700, #15803d); }
 
 .sd-panel-edit .CodeMirror {
-  height: 420px;
+  height: min(52dvh, 520px);
+  color: var(--text);
+  background: var(--surface);
   border: 1px solid var(--border, #e5e7eb);
   border-radius: 6px;
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 0.8125rem;
 }
+
+/* Keep syntax and line numbers legible in both themes. */
+.sd-panel-edit .CodeMirror-gutters { background: var(--bg); border-color: var(--border); }
+.sd-panel-edit .CodeMirror-linenumber { color: var(--text-muted); }
+.sd-panel-edit .CodeMirror-cursor { border-color: var(--text); }
+.sd-panel-edit .CodeMirror-selected { background: var(--accent-100); }
+.sd-panel-edit .cm-s-default [class^="cm-"] { color: var(--text); }
+.sd-panel-edit .cm-s-default :is(.cm-header, .cm-link, .cm-keyword, .cm-builtin) { color: var(--accent-700); }
+.sd-panel-edit .cm-s-default :is(.cm-quote, .cm-string, .cm-string-2, .cm-variable-2) { color: var(--green-700); }
+.sd-panel-edit .cm-s-default :is(.cm-hr, .cm-comment, .cm-meta) { color: var(--text-muted); }
+.sd-panel-edit .cm-s-default .cm-error { color: var(--red-700); }
 
 /* Formatted markdown-body typography */
 .markdown-body { font-size: 0.875rem; line-height: 1.65; }
@@ -185,7 +162,7 @@
 .markdown-body ol { margin: 0 0 0.85em; padding-left: 1.4em; }
 .markdown-body li { margin-bottom: 0.25em; }
 .markdown-body code {
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 0.85em;
   background: var(--bg-subtle, #f3f4f6);
   padding: 0.1em 0.35em;
@@ -212,7 +189,7 @@
 .markdown-body blockquote {
   margin: 0 0 0.85em;
   padding: 2px 14px;
-  border-left: 3px solid var(--border, #d1d5db);
+  border: 1px solid var(--border, #d1d5db);
   color: var(--text-muted, #6b7280);
 }
 
@@ -222,7 +199,7 @@
   position: relative;
   margin: 1em 0;
   padding: 10px 14px 10px 16px;
-  border-left: 3px solid var(--border, #d1d5db);
+  border: 1px solid var(--border, #d1d5db);
   border-radius: 0 8px 8px 0;
   background: var(--bg-subtle, #f9fafb);
 }
@@ -239,15 +216,15 @@
   border-radius: 0.25rem;
 }
 
-.markdown-body div[data-annotation="required-example"] { border-left-color: var(--violet-500, #7c3aed); }
+.markdown-body div[data-annotation="required-example"] { border-color: var(--violet-500, #7c3aed); }
 .markdown-body div[data-annotation="required-example"]::before {
   background: var(--violet-50, #ede9fe); color: var(--violet-700, #6d28d9);
 }
-.markdown-body div[data-annotation="do-this"] { border-left-color: var(--green-500, #22c55e); }
+.markdown-body div[data-annotation="do-this"] { border-color: var(--green-500, #22c55e); }
 .markdown-body div[data-annotation="do-this"]::before {
   background: var(--green-50, #dcfce7); color: var(--green-700, #15803d);
 }
-.markdown-body div[data-annotation="avoid-this"] { border-left-color: var(--red-500, #ef4444); }
+.markdown-body div[data-annotation="avoid-this"] { border-color: var(--red-500, #ef4444); }
 .markdown-body div[data-annotation="avoid-this"]::before {
   background: var(--red-50, #fee2e2); color: var(--red-700, #b91c1c);
 }

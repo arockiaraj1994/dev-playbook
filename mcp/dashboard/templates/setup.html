@@ -15,7 +15,7 @@ that supports OAuth. Sign in {% if builtin %}with your Dev Playbook account and 
 <div class="page-header">
   <div>
     <h1 class="page-title">Setup</h1>
-    <p class="page-sub">Connect your editor and start asking your AI for project rules.</p>
+    <p class="page-sub">Connect an MCP client to your project standards.</p>
   </div>
   <div
     id="connect-status"
@@ -46,9 +46,14 @@ that supports OAuth. Sign in {% if builtin %}with your Dev Playbook account and 
     <!-- Server URL -->
     <section class="doc-section" id="server">
       <h2>Your server URL</h2>
-      <p class="lede">Use this SSE endpoint in every editor config below. Anyone with the URL + a valid auth token can connect.</p>
+      <p class="lede">Use Streamable HTTP for clients that support it. The editor examples below use SSE.</p>
       <div class="code-wrap">
-        <pre class="code-block">{{ sse_url }}</pre>
+        <pre tabindex="0" class="code-block">{{ sse_url[:-4] }}/mcp</pre>
+        <button class="code-copy" type="button">Copy</button>
+      </div>
+      <h3>Legacy SSE</h3>
+      <div class="code-wrap">
+        <pre tabindex="0" class="code-block">{{ sse_url }}</pre>
         <button class="code-copy" type="button">copy</button>
       </div>
 
@@ -66,7 +71,7 @@ that supports OAuth. Sign in {% if builtin %}with your Dev Playbook account and 
     <!-- Connect an editor -->
     <section class="doc-section" id="editors">
       <h2>Connect an editor</h2>
-      <p class="lede">Pick your editor below. After connecting, restart it and trigger any tool call - the status pill at the top of this page will flip to <span class="badge green"><span class="badge-dot"></span>connected</span>.</p>
+      <p class="lede">Choose your editor to see its configuration and verification steps.</p>
 
       <div class="tab-row" id="editor-tabs" role="tablist" aria-label="Editor configuration">
         <div class="tab active" data-tab="claude" role="tab" id="editor-tab-claude" aria-controls="tab-claude" aria-selected="true" tabindex="0">
@@ -86,16 +91,14 @@ that supports OAuth. Sign in {% if builtin %}with your Dev Playbook account and 
       <!-- Claude Code -->
       <div class="tab-panel" id="tab-claude" role="tabpanel" aria-labelledby="editor-tab-claude">
         <div class="callout-success">
-          <strong>Using the dev-playbook plugin?</strong> Install it
-          (<code>/plugin install dev-playbook@dev-playbook</code>) and run
-          <code>/dev-playbook-init</code> - it automates the steps below (registers the MCP,
-          updates your global <code>CLAUDE.md</code>, and scaffolds this repo's standards if it
-          has none). The manual steps here are for editors without the plugin.
+          <div><strong>Using the Dev Playbook plugin?</strong> Run
+          <code>/dev-playbook:dev-playbook-init</code> to check the server connection and preview project standards.
+          Use the manual options below only for a separate connection.</div>
         </div>
         <h3>1. Add the server (one line)</h3>
         <p>Run once in your terminal - this writes to your user-level Claude Code config:</p>
         <div class="code-wrap">
-{% if auth_enabled %}<pre class="code-block">claude mcp add --transport sse {{ server_label }} {{ sse_url }} --header "Authorization: Bearer {{ token_val }}"</pre>{% else %}<pre class="code-block">claude mcp add --transport sse {{ server_label }} {{ sse_url }}</pre>{% endif %}
+{% if auth_enabled %}<pre tabindex="0" class="code-block">claude mcp add --transport sse {{ server_label }} {{ sse_url }} --header "Authorization: Bearer {{ token_val }}"</pre>{% else %}<pre tabindex="0" class="code-block">claude mcp add --transport sse {{ server_label }} {{ sse_url }}</pre>{% endif %}
           <button class="code-copy" type="button">copy</button>
         </div>
         <p style="font-size:.8125rem;color:var(--text-muted);margin-top:-4px">Use this single-line form. Multi-line versions with trailing <code>\</code> often fail with <code>missing required argument 'commandOrUrl'</code> when a stray space sneaks in after the backslash.</p>
@@ -103,7 +106,7 @@ that supports OAuth. Sign in {% if builtin %}with your Dev Playbook account and 
         <h3>2. Or: add via JSON (recommended when using headers)</h3>
         <p>The <code>add-json</code> form passes the whole config as one argument and avoids any flag-parsing surprises:</p>
         <div class="code-wrap">
-{% if auth_enabled %}<pre class="code-block">claude mcp add-json {{ server_label }} '{"type":"sse","url":"{{ sse_url }}","headers":{"Authorization":"Bearer {{ token_val }}"}}'</pre>{% else %}<pre class="code-block">claude mcp add-json {{ server_label }} '{"type":"sse","url":"{{ sse_url }}"}'</pre>{% endif %}
+{% if auth_enabled %}<pre tabindex="0" class="code-block">claude mcp add-json {{ server_label }} '{"type":"sse","url":"{{ sse_url }}","headers":{"Authorization":"Bearer {{ token_val }}"}}'</pre>{% else %}<pre tabindex="0" class="code-block">claude mcp add-json {{ server_label }} '{"type":"sse","url":"{{ sse_url }}"}'</pre>{% endif %}
           <button class="code-copy" type="button">copy</button>
         </div>
         <p style="font-size:.8125rem;color:var(--text-muted);margin-top:-4px">The JSON must be wrapped in single quotes so the shell doesn't interpret the inner double quotes.</p>
@@ -111,8 +114,8 @@ that supports OAuth. Sign in {% if builtin %}with your Dev Playbook account and 
         <h3>3. Project-scoped install (optional)</h3>
         <p>To make the server available only inside one repository, run the same command from inside the repo with <code>--scope project</code>:</p>
         <div class="code-wrap">
-{% if auth_enabled %}<pre class="code-block">cd ~/code/my-app
-claude mcp add-json {{ server_label }} --scope project '{"type":"sse","url":"{{ sse_url }}","headers":{"Authorization":"Bearer {{ token_val }}"}}'</pre>{% else %}<pre class="code-block">cd ~/code/my-app
+{% if auth_enabled %}<pre tabindex="0" class="code-block">cd ~/code/my-app
+claude mcp add-json {{ server_label }} --scope project '{"type":"sse","url":"{{ sse_url }}","headers":{"Authorization":"Bearer {{ token_val }}"}}'</pre>{% else %}<pre tabindex="0" class="code-block">cd ~/code/my-app
 claude mcp add-json {{ server_label }} --scope project '{"type":"sse","url":"{{ sse_url }}"}'</pre>{% endif %}
           <button class="code-copy" type="button">copy</button>
         </div>
@@ -120,14 +123,14 @@ claude mcp add-json {{ server_label }} --scope project '{"type":"sse","url":"{{ 
         <h3>4. Verify</h3>
         <p>List MCP servers to confirm it registered:</p>
         <div class="code-wrap">
-          <pre class="code-block">claude mcp list</pre>
+          <pre tabindex="0" class="code-block">claude mcp list</pre>
           <button class="code-copy" type="button">copy</button>
         </div>
 
         <h3>5. Remove</h3>
         <p>To remove the server from Claude Code:</p>
         <div class="code-wrap">
-          <pre class="code-block">claude mcp remove {{ server_label }}</pre>
+          <pre tabindex="0" class="code-block">claude mcp remove {{ server_label }}</pre>
           <button class="code-copy" type="button">copy</button>
         </div>
         <p style="font-size:.8125rem;color:var(--text-muted);margin-top:-4px">For a project-scoped install, run the same command from inside the repo with <code>--scope project</code>.</p>
@@ -138,7 +141,7 @@ claude mcp add-json {{ server_label }} --scope project '{"type":"sse","url":"{{ 
         <h3>1. Edit your MCP config</h3>
         <p>Open <code>~/.cursor/mcp.json</code> (create it if missing) and add:</p>
         <div class="code-wrap">
-{% if auth_enabled %}<pre class="code-block">{
+{% if auth_enabled %}<pre tabindex="0" class="code-block">{
   "mcpServers": {
     "{{ server_label }}": {
       "url": "{{ sse_url }}",
@@ -147,7 +150,7 @@ claude mcp add-json {{ server_label }} --scope project '{"type":"sse","url":"{{ 
       }
     }
   }
-}</pre>{% else %}<pre class="code-block">{
+}</pre>{% else %}<pre tabindex="0" class="code-block">{
   "mcpServers": {
     "{{ server_label }}": {
       "url": "{{ sse_url }}"
@@ -169,14 +172,14 @@ claude mcp add-json {{ server_label }} --scope project '{"type":"sse","url":"{{ 
         <h3>1. Edit your MCP config</h3>
         <p>Open <code>~/.codeium/windsurf/mcp_config.json</code> and add:</p>
         <div class="code-wrap">
-{% if auth_enabled %}<pre class="code-block">{
+{% if auth_enabled %}<pre tabindex="0" class="code-block">{
   "mcpServers": {
     "{{ server_label }}": {
       "serverUrl": "{{ sse_url }}",
       "headers": { "Authorization": "Bearer {{ token_val }}" }
     }
   }
-}</pre>{% else %}<pre class="code-block">{
+}</pre>{% else %}<pre tabindex="0" class="code-block">{
   "mcpServers": {
     "{{ server_label }}": {
       "serverUrl": "{{ sse_url }}"
@@ -194,17 +197,12 @@ claude mcp add-json {{ server_label }} --scope project '{"type":"sse","url":"{{ 
     <!-- Verify -->
     <section class="doc-section" id="verify">
       <h2>Verify it works</h2>
-      <ol class="checklist">
-        <li>Restart your editor after adding the MCP server.</li>
-        <li>Ask your AI: <em>"what coding standards apply to apache-camel?"</em> - it should call <code>playbook_find_standards</code> and list the project's documents.</li>
-        <li>Ask your AI: <em>"I'm about to fix a bug in the SFTP route on apache-camel"</em> - it should call <code>playbook_get_workflow</code> and come back with the matched <code>bug-fix</code> workflow and a <strong>Next Calls</strong> list; the guardrails arrive from the SessionStart hook or <code>playbook_get_guardrails</code>.</li>
-        <li>No standards for your repo yet? Ask: <em>"set up coding standards for this project"</em> - it should call <code>playbook_list_templates</code>, then <code>playbook_scaffold_standards</code> with <code>dry_run=true</code> and show you the manifest before writing.</li>
-        <li>Watch the pill at the top of this page - it flips to <span class="badge green"><span class="badge-dot"></span>connected</span> within a few seconds of your first call.</li>
+      <ol>
+        <li>Restart your editor and check its MCP tool list.</li>
+        <li>Ask your assistant to list available languages with <code>playbook_list_templates</code>.</li>
+        <li>Check the call in <a href="/dashboard/activity">Activity</a>. Open
+          <a href="/dashboard/standards">Standards</a> to choose an existing project or create one as an admin.</li>
       </ol>
-      <div class="callout">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-        <div>Once connected, head to the <a href="/dashboard/guide"><strong>Guide</strong></a> for the MCP tool surface and how to author project rules so agents pick them up.</div>
-      </div>
     </section>
 
   </div><!-- /content -->

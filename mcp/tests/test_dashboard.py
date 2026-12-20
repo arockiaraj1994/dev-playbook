@@ -96,7 +96,7 @@ def _client(app):
 
 async def test_users_page_lists_all_statuses(app_with_data) -> None:
     app, _ = app_with_data
-    r = _client(app).get("/dashboard/", headers={"X-MCP-User": "viewer"})
+    r = _client(app).get("/dashboard/insights", headers={"X-MCP-User": "viewer"})
     assert r.status_code == 200
     body = r.text
     assert "alice" in body
@@ -107,7 +107,7 @@ async def test_users_page_lists_all_statuses(app_with_data) -> None:
 
 async def test_users_summary_counts(app_with_data) -> None:
     app, _ = app_with_data
-    body = _client(app).get("/dashboard/", headers={"X-MCP-User": "v"}).text
+    body = _client(app).get("/dashboard/insights", headers={"X-MCP-User": "v"}).text
     # Adoption KPI card renders the configured count and status labels.
     assert ">2<" in body  # total configured count
     assert "inactive" in body  # KPI label "X inactive"

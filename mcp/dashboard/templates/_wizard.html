@@ -4,7 +4,7 @@
 {% macro stepper(steps, current) %}
 <ol class="stepper">
   {% for step in steps %}
-  <li class="stepper-item {% if step.number < current %}is-done{% elif step.number == current %}is-current{% endif %}">
+  <li {% if step.number == current %}aria-current="step"{% endif %} class="stepper-item {% if step.number < current %}is-done{% elif step.number == current %}is-current{% endif %}">
     <span class="stepper-line" aria-hidden="true"></span>
     <span class="stepper-dot">
       {% if step.number < current %}

@@ -35,7 +35,7 @@
              placeholder="e.g. payments-api" autocomplete="off" spellcheck="false"
              pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" maxlength="64"
              title="Letters, digits, dot, dash or underscore">
-      <p class="se-hint">Letters, digits, dot, dash or underscore. Used in the dashboard URL.</p>
+      <p class="se-hint">Use the repository folder name so editors can find these standards.</p>
     </div>
   </div>
 
@@ -45,6 +45,7 @@
       Each language adds its own standards, patterns and gate script, and contributes
       its rules to the shared documents.
     </p>
+    <div class="language-options">
     {% for pack in languages %}
     <label class="tpl-option">
       <input type="checkbox" name="language" value="{{ pack.id }}" class="lang-check"
@@ -58,6 +59,7 @@
       </span>
     </label>
     {% endfor %}
+    </div>
   </div>
 
   <div class="card" style="padding:1.25rem;margin-bottom:16px">
@@ -126,7 +128,7 @@
         input.required = false;
       }
     });
-    if (none) none.hidden = shown > 0;
+    if (none) none.closest(".card").hidden = shown === 0;
   }
 
   form.addEventListener('change', function (e) {

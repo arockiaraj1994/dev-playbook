@@ -11,10 +11,10 @@
     <p class="page-sub">Last {{ calls | length }} tool calls across your team</p>
   </div>
   <div class="page-actions">
-    <a href="/dashboard/activity" class="btn">
+    <button id="export-activity" type="button" class="btn" {% if not calls %}disabled{% endif %}>
       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       Export CSV
-    </a>
+    </button>
   </div>
 </div>
 
@@ -25,11 +25,11 @@
     <input id="activity-search" placeholder="Filter by user, tool, or args…" autocomplete="off">
   </div>
   <div class="chip-row" id="activity-chips">
-    <span class="chip active" data-filter="all">All</span>
-    <span class="chip" data-filter="ok">OK</span>
-    <span class="chip" data-filter="empty">Empty</span>
-    <span class="chip" data-filter="not_found">Not found</span>
-    <span class="chip" data-filter="error">Errors</span>
+    <button type="button" class="chip active" data-filter="all">All</button>
+    <button type="button" class="chip" data-filter="ok">OK</button>
+    <button type="button" class="chip" data-filter="empty">Empty</button>
+    <button type="button" class="chip" data-filter="not_found">Not found</button>
+    <button type="button" class="chip" data-filter="error">Errors</button>
   </div>
 </div>
 
@@ -54,5 +54,20 @@ initTableFilter({
   statusAttr: 'status'
 });
 initTableSort('activity-table');
+document.getElementById('export-activity').addEventListener('click', () => {
+  const rows = document.querySelectorAll('#activity-table tr:not(.hidden-row)');
+  function csvField(cell) {
+    let value = cell.dataset.value || cell.textContent.trim();
+    // Keep spreadsheet applications from interpreting text as a formula.
+    if (/^\s*[=+@-]/.test(value)) value = "'" + value;
+    return '"' + value.replaceAll('"', '""') + '"';
+  }
+  const csv = Array.from(rows, row => Array.from(row.cells, csvField).join(',')).join('\r\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
+  link.download = 'dev-playbook-activity.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
 </script>
 {% endblock %}

@@ -42,6 +42,23 @@ allow anonymous reads and creation. Dashboard authoring requires a signed-in
 admin even in this mode. Keep local mode on a trusted machine. A password
 alone does not enable MCP authentication.
 
+## Explore a playbook
+
+The dashboard opens in **Studio**. With an empty store it shows a read-only
+example from the Python template. No example records are saved. Select a
+project to explore its documents by group or switch to **List** to filter files.
+
+Try **Fix a crash** in the task planner. Studio runs the same workflow matcher
+as the MCP server. It shows the matching phrase, opens the project workflow,
+and links related standards. If the task is ambiguous, choose a workflow
+manually. **Show on map** highlights the groups used in the plan.
+
+Checklist progress stays on the page until you clear it or navigate away.
+**Copy task brief** copies the task and document paths. Planning sends the task
+to your Dev Playbook server and does not call a model or execute project scripts.
+Find usage charts under **Insights → Overview** and editor instructions under
+**Connect → Editor setup**.
+
 ## Client connections
 
 | Client | Connection | Setup |

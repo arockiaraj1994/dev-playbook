@@ -8,7 +8,7 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">Search queries</h1>
-    <p class="page-sub">What your team is searching for - and where the rule-doc gaps are</p>
+    <p class="page-sub">See what people searched for and which queries returned no matches.</p>
   </div>
 </div>
 
@@ -21,7 +21,7 @@
   </div>
   <div class="kpi">
     <div class="kpi-label">Avg relevance score</div>
-    {% set scored = recent_searches | selectattr('top_result_score') | list %}
+    {% set scored = recent_searches | rejectattr('top_result_score', 'none') | list %}
     {% if scored %}
     <div class="kpi-value">{{ (scored | map(attribute='top_result_score') | sum / scored | length) | round(2) }}</div>
     <div class="kpi-foot"><span class="muted">top result score</span></div>
@@ -46,15 +46,15 @@
   <div class="panel-header">
     <div>
       <h2 class="panel-title">Zero-result queries</h2>
-      <div class="panel-sub">Each one is a rule-doc gap to investigate. Add a doc, mark resolved.</div>
+      <div class="panel-sub">Check for missing standards or try a different search term.</div>
     </div>
     {% if zero_result_searches %}
-    <span class="badge amber">{{ zero_result_searches | length }} open</span>
+    <span class="badge amber">{{ zero_result_searches | length }}</span>
     {% endif %}
   </div>
   <div class="panel-body flush">
     {% if not zero_result_searches %}
-      <div class="empty" style="margin:16px">No zero-result searches - every query found at least one match.</div>
+      <div class="empty" style="margin:16px">No unmatched queries recorded.</div>
     {% else %}
     <table class="grid">
       <thead>
@@ -74,10 +74,7 @@
           <td><code>{{ s.query }}</code></td>
           <td class="muted">{{ s.project_filter or " - " }}</td>
           <td style="text-align:right">
-            <a href="/dashboard/setup#rules" class="btn">
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-              Write doc
-            </a>
+            <a href="/dashboard/standards" class="btn">Browse standards</a>
           </td>
         </tr>
         {% endfor %}

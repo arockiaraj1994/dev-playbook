@@ -29,7 +29,7 @@ that supports OAuth. Sign in with the configured identity provider. Request
 
 <div class="page-header">
   <div>
-    <h1 class="page-title">API Tokens</h1>
+    <h1 class="page-title">API tokens</h1>
     <p class="page-sub">Generate and manage Bearer tokens for MCP authentication</p>
   </div>
 </div>
@@ -58,29 +58,29 @@ that supports OAuth. Sign in with the configured identity provider. Request
 <!-- Generate token form -->
 <div class="card" style="margin-bottom:2rem">
   <div class="card-header">
-    <h2 class="section-title">Generate New Token</h2>
+    <h2 class="section-title">New token</h2>
   </div>
   <form method="post" action="/dashboard/tokens/generate" style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap;padding:1rem 1.25rem">
     <input type="hidden" name="_csrf" value="{{ csrf_token }}">
     <div style="display:flex;flex-direction:column;gap:.375rem">
-      <label style="font-size:.75rem;font-weight:600;color:var(--text-muted,#6b7280);text-transform:uppercase;letter-spacing:.05em">Expiry</label>
-      <select name="expires_in_days" style="padding:.5rem .75rem;border:1px solid var(--border,#e5e7eb);border-radius:.5rem;background:var(--surface,#fff);font-size:.875rem;min-width:160px">
+      <label for="expires_in_days">Expiry</label>
+      <select name="expires_in_days" id="expires_in_days" style="padding:.5rem .75rem;border:1px solid var(--border,#e5e7eb);border-radius:.5rem;background:var(--surface,#fff);font-size:.875rem;min-width:160px">
         <option value="30">30 Days</option>
         <option value="1">1 Day</option>
         <option value="5">5 Days</option>
         <option value="10">10 Days</option>
       </select>
     </div>
-    <button type="submit" class="btn-primary" style="padding:.5rem 1.25rem;background:var(--accent,var(--violet-500));color:#fff;border:none;border-radius:.5rem;font-size:.875rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:.5rem">
+    <button type="submit" class="btn btn-primary">
       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      Generate Token
+      Generate token
     </button>
   </form>
 </div>
 
 <!-- Token list -->
 <div class="section-header" style="margin-bottom:.75rem">
-  <h2 class="section-title">Your Tokens</h2>
+  <h2 class="section-title">Your tokens</h2>
   <span class="muted" style="font-size:.8125rem">{{ tokens|length }} token{% if tokens|length != 1 %}s{% endif %}</span>
 </div>
 
@@ -139,76 +139,24 @@ that supports OAuth. Sign in with the configured identity provider. Request
   <div>Use the token as a <strong>Bearer</strong> header in your editor MCP config: <code>Authorization: Bearer &lt;token&gt;</code>. Tokens can be revoked at any time from this page.</div>
 </div>
 
-<!-- Revoke confirmation modal -->
-<div id="revoke-modal"
-     role="dialog" aria-modal="true" aria-labelledby="revoke-modal-title"
-     style="display:none;position:fixed;inset:0;z-index:100;align-items:center;justify-content:center">
-  <!-- Backdrop -->
-  <div onclick="closeRevokeModal()"
-       style="position:absolute;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(2px)"></div>
-  <!-- Panel -->
-  <div style="position:relative;background:var(--surface,#fff);border:1px solid var(--border,#e5e7eb);border-radius:.75rem;box-shadow:0 20px 60px rgba(0,0,0,.18);padding:1.75rem 2rem;width:100%;max-width:400px;margin:1rem">
-    <!-- Icon + heading -->
-    <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem">
-      <div style="flex-shrink:0;width:2.25rem;height:2.25rem;border-radius:50%;background:rgba(239,68,68,.1);display:flex;align-items:center;justify-content:center">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      </div>
-      <h3 id="revoke-modal-title" style="margin:0;font-size:1rem;font-weight:600;color:var(--text,#111827)">Revoke token?</h3>
-    </div>
-    <p style="margin:0 0 .375rem;font-size:.875rem;color:var(--text-muted,#6b7280);line-height:1.5">
-      This will permanently revoke token <code id="revoke-modal-token"
-        style="font-family:'JetBrains Mono',monospace;font-size:.8rem;background:var(--surface-alt,#f9fafb);border:1px solid var(--border,#e5e7eb);border-radius:.25rem;padding:.1rem .35rem"></code>.
-    </p>
-    <p style="margin:0 0 1.5rem;font-size:.875rem;color:var(--text-muted,#6b7280);line-height:1.5">
-      Any editor or tool using it will lose access immediately and cannot be undone.
-    </p>
-    <div style="display:flex;gap:.625rem;justify-content:flex-end">
-      <button type="button" onclick="closeRevokeModal()"
-              style="padding:.5rem 1rem;border:1px solid var(--border,#e5e7eb);border-radius:.5rem;background:transparent;font-size:.875rem;font-weight:500;color:var(--text-muted,#6b7280);cursor:pointer;font-family:inherit">
-        Cancel
-      </button>
-      <button type="button" id="revoke-modal-confirm"
-              style="padding:.5rem 1.125rem;border:none;border-radius:.5rem;background:var(--red-600);font-size:.875rem;font-weight:600;color:#fff;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:.4rem">
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-        Revoke token
-      </button>
-    </div>
-  </div>
-</div>
-
+<dialog id="revoke-modal" aria-labelledby="revoke-modal-title">
+  <h2 id="revoke-modal-title">Revoke token?</h2>
+  <p>Editors using <code id="revoke-modal-token"></code> will lose access immediately. This cannot be undone.</p>
+  <form method="dialog" class="page-actions">
+    <button class="btn" autofocus>Cancel</button>
+    <button type="button" id="revoke-modal-confirm" class="btn btn-danger">Revoke token</button>
+  </form>
+</dialog>
 {% endif %}
 {% endblock %}
-
 {% block page_script %}
-{% if not oauth_resource %}
 <script>
-/* ── Revoke confirmation modal ─────────────────────────── */
-var _revokeFormId = null;
-
-function openRevokeModal(formIndex, tokenPreview) {
-  _revokeFormId = formIndex;
-  document.getElementById('revoke-modal-token').textContent = tokenPreview;
-  document.getElementById('revoke-modal-confirm').onclick = confirmRevoke;
-  var modal = document.getElementById('revoke-modal');
-  modal.style.display = 'flex';
-  document.getElementById('revoke-modal-confirm').focus();
+function openRevokeModal(index, preview) {
+  document.getElementById('revoke-modal-token').textContent = preview;
+  document.getElementById('revoke-modal-confirm').onclick = () => {
+    document.getElementById('revoke-form-' + index).requestSubmit();
+  };
+  document.getElementById('revoke-modal').showModal();
 }
-
-function closeRevokeModal() {
-  document.getElementById('revoke-modal').style.display = 'none';
-  _revokeFormId = null;
-}
-
-function confirmRevoke() {
-  if (_revokeFormId) {
-    document.getElementById('revoke-form-' + _revokeFormId).submit();
-  }
-}
-
-document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape') closeRevokeModal();
-});
-
 </script>
-{% endif %}
 {% endblock %}

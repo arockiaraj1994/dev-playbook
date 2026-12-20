@@ -53,7 +53,7 @@ def _workflow_name(relative_path: str) -> str:
     return relative_path.rsplit("/", 1)[-1].removesuffix(".md")
 
 
-def _choose(rows: list[FileRow], intent: str) -> tuple[FileRow | None, str]:
+def choose_workflow(rows: list[FileRow], intent: str) -> tuple[FileRow | None, str]:
     """Match declared phrases. Never pick an operational workflow from a weak cue."""
     phrase = _phrase(intent)
     words = set(phrase.split())
@@ -105,7 +105,7 @@ def _choose(rows: list[FileRow], intent: str) -> tuple[FileRow | None, str]:
 
 
 def match_workflow(rows: list[FileRow], intent: str) -> FileRow | None:
-    return _choose(rows, intent)[0]
+    return choose_workflow(rows, intent)[0]
 
 
 DEFINITIONS: list[Tool] = [
@@ -188,7 +188,7 @@ async def dispatch(
 
     if intent:
         ctx.query = intent
-        matched, trigger = _choose(workflows, intent)
+        matched, trigger = choose_workflow(workflows, intent)
         if matched is None:
             names = ", ".join(sorted(_workflow_name(r.relative_path) for r in workflows))
             ctx.status = "error"
@@ -213,4 +213,4 @@ async def dispatch(
     return text("\n".join(lines).rstrip() + "\n")
 
 
-__all__ = ["DEFINITIONS", "NAME", "dispatch", "match_workflow"]
+__all__ = ["DEFINITIONS", "NAME", "dispatch", "match_workflow", "choose_workflow"]

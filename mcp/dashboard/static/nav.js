@@ -1,119 +1,107 @@
-/* Collapsible sidebar groups + icon-rail mode */
 (function () {
-  var GROUPS_KEY = "dp-nav-groups";
-  var COLLAPSED_KEY = "dp-sidebar-collapsed";
-  var app = document.querySelector(".app");
-  var btn = document.getElementById("sidebar-collapse-btn");
-  if (!app) return;
+  const app = document.getElementById("app-shell");
+  const sidebar = document.getElementById("sidebar");
+  const main = app.querySelector(".main");
+  const open = document.getElementById("sidebar-open-btn");
+  const mobile = matchMedia("(max-width: 900px)");
+  const menus = main.querySelectorAll(".topbar details");
 
-  function readGroups() {
-    try {
-      var raw = localStorage.getItem(GROUPS_KEY);
-      if (!raw) return {};
-      var parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object" ? parsed : {};
-    } catch (e) {
-      return {};
+  function drawer(show) {
+    app.classList.toggle("sidebar-mobile-open", show);
+    open.setAttribute("aria-expanded", String(show));
+    if (show) sidebar.querySelector(".nav-item").focus();
+    else menus.forEach(menu => { menu.open = false; });
+  }
+  mobile.addEventListener("change", () => drawer(false));
+  open.addEventListener("click", () => drawer(!app.classList.contains("sidebar-mobile-open")));
+  document.addEventListener("click", e => {
+    if (open.contains(e.target)) return;
+    if (!sidebar.contains(e.target)) {
+      app.classList.remove("sidebar-mobile-open");
+      open.setAttribute("aria-expanded", "false");
     }
-  }
-
-  function writeGroups(state) {
-    try {
-      localStorage.setItem(GROUPS_KEY, JSON.stringify(state));
-    } catch (e) { /* ignore quota */ }
-  }
-
-  function setGroupOpen(group, open) {
-    var toggle = group.querySelector(".nav-group-toggle");
-    var items = group.querySelector(".nav-group-items");
-    if (!toggle || !items) return;
-    group.classList.toggle("open", open);
-    toggle.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) items.removeAttribute("hidden");
-    else items.setAttribute("hidden", "");
-  }
-
-  function persistOpenState() {
-    var state = {};
-    document.querySelectorAll(".nav-group[data-group]").forEach(function (g) {
-      state[g.dataset.group] = g.classList.contains("open");
-    });
-    writeGroups(state);
-  }
-
-  function applyCollapsed(collapsed) {
-    app.classList.toggle("sidebar-collapsed", collapsed);
-    if (btn) {
-      btn.setAttribute(
-        "aria-label",
-        collapsed ? "Expand sidebar" : "Collapse sidebar"
-      );
-      btn.setAttribute(
-        "title",
-        collapsed ? "Expand sidebar" : "Collapse sidebar"
-      );
-    }
-    try {
-      localStorage.setItem(COLLAPSED_KEY, collapsed ? "1" : "0");
-    } catch (e) { /* ignore */ }
-  }
-
-  /* Restore group open state; force-open group with active link */
-  var saved = readGroups();
-  document.querySelectorAll(".nav-group[data-group]").forEach(function (group) {
-    var key = group.dataset.group;
-    var hasActive = !!group.querySelector(".nav-item.active");
-    var open = hasActive || saved[key] === true;
-    setGroupOpen(group, open);
+    menus.forEach(menu => { if (!menu.contains(e.target)) menu.open = false; });
   });
-  persistOpenState();
-
-  document.querySelectorAll(".nav-group-toggle").forEach(function (toggle) {
-    toggle.addEventListener("click", function () {
-      var group = toggle.closest(".nav-group");
-      if (!group) return;
-      setGroupOpen(group, !group.classList.contains("open"));
-      persistOpenState();
-    });
+  document.addEventListener("focusin", e => {
+    if (!main.querySelector(".topbar").contains(e.target)) drawer(false);
   });
-
-  /* Icon-rail collapse */
-  var collapsed = false;
-  try {
-    collapsed = localStorage.getItem(COLLAPSED_KEY) === "1";
-  } catch (e) { /* ignore */ }
-  applyCollapsed(collapsed);
-
-  if (btn) {
-    btn.addEventListener("click", function () {
-      applyCollapsed(!app.classList.contains("sidebar-collapsed"));
-    });
-  }
-
-  /* Mobile off-canvas (<900px): hamburger opens, scrim/Escape/nav click closes */
-  var openBtn = document.getElementById("sidebar-open-btn");
-  var scrim = document.getElementById("sidebar-scrim");
-
-  function setMobileOpen(open) {
-    app.classList.toggle("sidebar-mobile-open", open);
-    if (openBtn) openBtn.setAttribute("aria-expanded", open ? "true" : "false");
-  }
-
-  if (openBtn) {
-    openBtn.addEventListener("click", function () {
-      setMobileOpen(!app.classList.contains("sidebar-mobile-open"));
-    });
-  }
-  if (scrim) {
-    scrim.addEventListener("click", function () { setMobileOpen(false); });
-  }
-  document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && app.classList.contains("sidebar-mobile-open")) {
-      setMobileOpen(false);
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    const menu = Array.from(menus).find(item => item.open);
+    if (menu) {
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    } else if (app.classList.contains("sidebar-mobile-open")) {
+      drawer(false);
+      open.focus();
     }
   });
-  /* Navigating away naturally closes it, but same-page anchor taps should too */
-  document.querySelectorAll(".sidebar .nav-item").forEach(function (link) {
-    link.addEventListener("click", function () { setMobileOpen(false); });
-  });
+
+  // Keep keyboard navigation in the active dialog, including editor help.
+  const overlays = document.querySelectorAll(".modal-overlay, #cmd-palette");
+  function syncDialogs() {
+    const modal = Array.from(overlays).find(el => !el.hidden);
+    if (modal?.id === "cmd-palette") app.inert = true;
+    else app.inert = false;
+    if (modal && main.contains(modal)) {
+      for (const child of document.getElementById("workspace-main").children) child.inert = child !== modal;
+      main.querySelector(".topbar").inert = true;
+    } else {
+      for (const child of document.getElementById("workspace-main").children) child.inert = false;
+      main.querySelector(".topbar").inert = false;
+    }
+  }
+  const observer = new MutationObserver(syncDialogs);
+  overlays.forEach(el => observer.observe(el, {attributes: true, attributeFilter: ["hidden"]}));
+
+  async function health() {
+    if (document.hidden) return;
+    const dot = document.getElementById("health-dot");
+    const label = document.getElementById("server-health");
+    try {
+      const res = await fetch("/healthz", {cache:"no-store", signal: AbortSignal.timeout(5000)});
+      if (!res.ok) throw new Error();
+      label.textContent = "Online";
+      dot.dataset.state = "online";
+      const version = res.headers.get("X-Dev-Playbook-Version");
+      if (version) label.textContent += " · v" + version;
+    } catch {
+      dot.dataset.state = "unknown";
+      label.textContent = "Status unavailable";
+    }
+    dot.title = label.textContent;
+  }
+  health();
+  setInterval(health, 60000);
+  document.querySelectorAll(".filter-input input").forEach(el => el.setAttribute("aria-label", el.placeholder));
+  const error = document.querySelector(".callout-error");
+  if (error) {
+    error.tabIndex = -1;
+    error.setAttribute("role", "alert");
+    error.focus();
+  }
+})();
+
+// Both library views filter locally without sending search text to the server.
+(function () {
+  const query = document.getElementById("library-query");
+  if (!query) return;
+  const select = document.getElementById("library-status");
+  const entries = document.querySelectorAll("[data-entry]");
+  function filter() {
+    const term = query.value.toLowerCase().trim();
+    let shown = 0;
+    for (const entry of entries) {
+      const status = entry.dataset.health;
+      const match = !select.value || (select.value === "issues" ? status !== "green" : status === select.value);
+      entry.hidden = !match || !entry.dataset.entry.toLowerCase().includes(term);
+      if (!entry.hidden) shown++;
+    }
+    document.querySelectorAll(".file-group").forEach(group => {
+      group.hidden = !group.querySelector("[data-entry]:not([hidden])");
+    });
+    document.getElementById("no-matches").hidden = shown !== 0;
+  }
+  query.addEventListener("input", filter);
+  select.addEventListener("change", filter);
 })();

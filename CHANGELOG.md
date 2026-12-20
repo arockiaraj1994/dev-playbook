@@ -10,6 +10,11 @@ changes after 1.0.0 will bump the **major**.
 
 ### Server 3.0.0rc1 and plugin 0.5.0-rc.1
 
+- Added Studio with an interactive project map, a read-only sample and a task
+  planner that uses the MCP workflow matcher. Moved analytics under Insights.
+- Redesigned the dashboard with searchable projects and
+  files, mobile navigation, and accessible chart tables. Fixed document saving,
+  activity CSV export, and rolling chart totals at date boundaries.
 - **Breaking change** — Scaffolding previews by default. Review the manifest
   with the owner and supply its `preview_id` with `dry_run=false` to create.
   Invalid arguments, stale previews and duplicate projects return MCP errors.

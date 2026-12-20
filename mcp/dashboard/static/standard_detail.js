@@ -46,8 +46,8 @@
     pre.textContent = b64ToUtf8(card.dataset.rawB64 || "");
   }
 
-  function csrfToken(card) {
-    var form = card.querySelector('form[action$="/delete"] input[name="_csrf"]');
+  function csrfToken(body) {
+    var form = body.querySelector('form[action$="/delete"] input[name="_csrf"]');
     return form ? form.value : "";
   }
 
@@ -60,6 +60,8 @@
       mode: mode,
       lineNumbers: true,
       lineWrapping: true,
+      // Let keyboard users move between the editor and the save controls.
+      extraKeys: { Tab: false, "Shift-Tab": false },
       theme: "default",
     });
   }
@@ -69,6 +71,8 @@
   var modalBody = modal ? modal.querySelector(".modal-body") : null;
   var lastFocus = null;
 
+  var dirty = false;
+  var saving = false;
   function activateTabs(card, body) {
     var tabs = body.querySelectorAll(".sd-tab");
     var panels = {
@@ -81,7 +85,10 @@
 
     function activate(tabName) {
       tabs.forEach(function (t) {
-        t.classList.toggle("is-active", t.dataset.tab === tabName);
+        const selected = t.dataset.tab === tabName;
+        t.classList.toggle("is-active", selected);
+        t.setAttribute("aria-selected", String(selected));
+        t.tabIndex = selected ? 0 : -1;
       });
       Object.keys(panels).forEach(function (name) {
         var panel = panels[name];
@@ -98,6 +105,19 @@
         } else if (tabName === "edit" && panels.edit) {
           var mount = panels.edit.querySelector(".sd-editor-mount");
           cmInstance = initEditor(card, mount);
+          if (cmInstance) {
+            cmInstance.getInputField().setAttribute("aria-label", "Document source");
+            cmInstance.getScrollerElement().tabIndex = 0;
+            cmInstance.getScrollerElement().setAttribute("role", "region");
+            cmInstance.getScrollerElement().setAttribute("aria-label", "Document scroll area");
+            cmInstance.on("change", () => {
+              dirty = cmInstance.getValue() !== b64ToUtf8(card.dataset.rawB64);
+              status.textContent = dirty ? "Unsaved changes" : "";
+            });
+          } else {
+            status.textContent = "Editor unavailable. Reload the page to retry.";
+            saveBtn.disabled = true;
+          }
         }
         rendered[tabName] = true;
       }
@@ -106,7 +126,23 @@
       }
     }
 
-    tabs.forEach(function (tab) {
+    tabs.forEach(function (tab, index) {
+      const panel = panels[tab.dataset.tab];
+      tab.id = "view-" + tab.dataset.tab;
+      panel.id = tab.id + "-panel";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener("keydown", e => {
+        const next = {ArrowLeft: (index + tabs.length - 1) % tabs.length,
+          ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1}[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        activate(tabs[next].dataset.tab);
+        tabs[next].focus();
+      });
       tab.addEventListener("click", function (e) {
         e.preventDefault();
         activate(tab.dataset.tab);
@@ -126,6 +162,8 @@
           if (cmInstance) cmInstance.setValue(b64ToUtf8(card.dataset.rawB64 || ""));
           status.textContent = "";
           status.className = "sd-save-status";
+          activate(tabs[0].dataset.tab);
+          tabs[0].focus();
         });
       }
 
@@ -139,13 +177,15 @@
 
           status.textContent = "Saving…";
           status.className = "sd-save-status";
-          saveBtn.disabled = true;
+          saving = true;
+          saveBtn.disabled = cancelBtn.disabled = true;
+          cmInstance.setOption("readOnly", true);
 
           fetch("/dashboard/api/standards/" + encodeURIComponent(project) + "/file", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "X-CSRF-Token": csrfToken(card),
+              "X-CSRF-Token": csrfToken(body),
             },
             body: JSON.stringify({ path: path, content: content, expected_version: version }),
           })
@@ -155,7 +195,6 @@
               });
             })
             .then(function (result) {
-              saveBtn.disabled = false;
               if (!result.ok) {
                 if (result.status === 409) {
                   status.textContent =
@@ -173,16 +212,28 @@
               card.dataset.version = String(result.data.version);
               card.dataset.rawB64 = utf8ToB64(content);
               card.dataset.bodyB64 = utf8ToB64(result.data.raw_body || "");
+              dirty = false;
               status.textContent = "Saved.";
+              card.dataset.health = result.data.indicator;
+              const badge = card.querySelector(".badge");
+              badge.className = "badge " + result.data.indicator;
+              badge.textContent = {green:"Healthy",amber:"Review",red:"Action needed"}[result.data.indicator];
+              const summary = card.querySelector(".doc-summary");
+              if (summary) summary.textContent = result.data.summary;
+              modal.dataset.saved = "yes";
               status.className = "sd-save-status is-ok";
               rendered.formatted = false;
               rendered.source = false;
               activate("edit");
             })
             .catch(function (err) {
-              saveBtn.disabled = false;
               status.textContent = "Save failed: " + err.message;
               status.className = "sd-save-status is-error";
+            })
+            .finally(() => {
+              saving = false;
+              saveBtn.disabled = cancelBtn.disabled = false;
+              cmInstance.setOption("readOnly", false);
             });
         });
       }
@@ -206,10 +257,18 @@
   }
 
   function closeModal() {
-    if (!modal || modal.hidden) return;
+    if (!modal || modal.hidden || saving) return;
+    if (dirty && !confirm("Discard unsaved changes?")) return;
+    dirty = false;
     modal.hidden = true;
     modalBody.innerHTML = "";
-    if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+    if (modal.dataset.saved) {
+      // Render the updated server-side scan, badges and document metadata together.
+      location.reload();
+      return;
+    }
+    const trigger = lastFocus;
+    queueMicrotask(() => trigger?.focus());
     lastFocus = null;
   }
 
@@ -219,6 +278,17 @@
     });
   });
 
+  const requestedPath = new URLSearchParams(location.search).get("file");
+  if (requestedPath) {
+    const file = Array.from(document.querySelectorAll(".file-card")).find(
+      el => el.dataset.path === requestedPath
+    );
+    file?.querySelector(".file-summary")?.click();
+  }
+
+  window.addEventListener("beforeunload", e => {
+    if (dirty) { e.preventDefault(); e.returnValue = ""; }
+  });
   if (modal) {
     var backdrop = modal.querySelector(".modal-backdrop");
     var closeBtn = modal.querySelector(".modal-close");

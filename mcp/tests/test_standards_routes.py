@@ -854,3 +854,47 @@ async def test_file_api_version_conflict_returns_409(app_admin) -> None:
     )
     assert r.status_code == 409
     assert r.json()["error"] == "version_conflict"
+
+
+async def test_dashboard_first_connection_and_project_search(app_noauth) -> None:
+    app, _ = app_noauth
+    client = _client(app)
+    headers = {"X-MCP-User": "v"}
+    overview = client.get("/dashboard/insights", headers=headers)
+    assert "Connect your first editor" in overview.text
+    assert 'id="chart-hourly"' not in overview.text
+    palette = client.get("/dashboard/api/palette", headers=headers).json()
+    assert palette["projects"] == ["nexre"]
+    assert not palette["is_admin"]
+
+
+async def test_studio_scope_and_csrf(app_admin) -> None:
+    app, standards = app_admin
+    client = _client(app)
+    csrf = _login(client, "admin", "adminpw")
+    page = client.get("/dashboard/?project=nexre")
+    assert page.status_code == 200
+    assert "No workflows yet" in page.text
+    assert "sample-api" not in page.text
+    assert client.get("/dashboard/?project=unknown").status_code == 404
+    url = "/dashboard/api/studio/plan"
+    data = {"project": "nexre", "task": "fix a crash"}
+    assert client.post(url, data=data).status_code == 403
+    data["_csrf"] = csrf
+    assert client.post(url, data=data).json() == {"workflow": None}
+    assert client.post(url, data={**data, "project": ""}).status_code == 404
+    assert client.post(url, data={**data, "workflow": "AGENTS.md"}).status_code == 404
+    assert client.post(url, data={**data, "task": "x" * 501}).status_code == 400
+    assert await standards.list_projects() == ["nexre"]
+
+
+async def test_studio_readonly_sample(app_admin) -> None:
+    app, standards = app_admin
+    await standards.delete_project("nexre")
+    client = _client(app)
+    csrf = _login(client, "admin", "adminpw")
+    assert "Read-only example" in client.get("/dashboard/").text
+    result = client.post("/dashboard/api/studio/plan", data={"task": "fix a crash", "_csrf": csrf})
+    assert result.json()["workflow"] == "workflows/bug-fix.md"
+    assert result.json()["trigger"] == "crash"
+    assert await standards.list_projects() == []

@@ -7,25 +7,16 @@
   var trigger = document.getElementById("palette-trigger");
   if (!overlay || !input || !list) return;
 
-  var PAGES = [
-    { label: "Dashboard", hint: "page", href: "/dashboard/" },
-    { label: "Users & adoption", hint: "page", href: "/dashboard/users" },
-    { label: "Tokens", hint: "page", href: "/dashboard/tokens" },
-    { label: "Setup", hint: "page", href: "/dashboard/setup" },
-    { label: "Tools & rule popularity", hint: "page", href: "/dashboard/tools" },
-    { label: "Search queries", hint: "page", href: "/dashboard/searches" },
-    { label: "Recent activity", hint: "page", href: "/dashboard/activity" },
-  ];
+  const PAGES = Array.from(document.querySelectorAll(".nav-item"), link => ({
+    label: link.textContent.trim(), hint: "page", href: link.href
+  }));
+  document.getElementById("search-key").textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+  document.getElementById("palette-trigger").setAttribute("aria-label", "Quick search " + document.getElementById("search-key").textContent);
 
   var items = [];        /* full index: PAGES + fetched entries + actions */
   var visible = [];      /* current filtered items */
   var selected = 0;
   var fetched = false;
-
-  function csrfToken() {
-    var el = document.querySelector('#logout-form input[name="_csrf"]');
-    return el ? el.value : "";
-  }
 
   function baseActions(data) {
     var actions = [
@@ -40,6 +31,7 @@
       } });
     }
     if (data && data.is_admin) {
+      actions.unshift({ label: "New project", hint: "action", href: "/dashboard/standards/new-project" });
     }
     if (document.getElementById("logout-form")) {
       actions.push({ label: "Sign out", hint: "action", run: function () {
@@ -52,6 +44,8 @@
   function buildIndex(data) {
     items = PAGES.slice();
     if (data) {
+      (data.projects || []).forEach(function (project) {
+        items.push({label: project, hint: "project", href: "/dashboard/standards/" + encodeURIComponent(project)});
       });
       (data.users || []).forEach(function (u) {
         items.push({ label: u, hint: "user", href: "/dashboard/users/" + encodeURIComponent(u) });
@@ -154,7 +148,7 @@
 
   function close() {
     overlay.hidden = true;
-    if (lastFocus && lastFocus.focus) lastFocus.focus();
+    queueMicrotask(() => lastFocus?.focus());
   }
 
   function isOpen() { return !overlay.hidden; }
@@ -169,7 +163,7 @@
   input.addEventListener("keydown", function (e) {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      selected = Math.min(selected + 1, visible.length - 1);
+      selected = Math.max(0, Math.min(selected + 1, visible.length - 1));
       render();
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
@@ -187,6 +181,7 @@
   });
 
   document.addEventListener("keydown", function (e) {
+    if (document.querySelector(".modal-overlay:not([hidden]), dialog[open], .sidebar-mobile-open")) return;
     var mod = e.metaKey || e.ctrlKey;
     if (mod && (e.key === "k" || e.key === "K")) {
       e.preventDefault();

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Tools - {{ server_label }}{% endblock %}
-{% block crumb %}Tools &amp; rule popularity{% endblock %}
+{% block crumb %}Tool usage{% endblock %}
 
 {% block content %}
 
 <div class="page-header">
   <div>
-    <h1 class="page-title">Tools &amp; rule popularity</h1>
+    <h1 class="page-title">Tool usage</h1>
     <p class="page-sub">Which MCP tools and rule docs your team relies on - last {{ window_days }}d</p>
   </div>
   <div class="page-actions">
@@ -46,9 +46,9 @@
     {% endif %}
   </div>
   <div class="kpi">
-    <div class="kpi-label">Total errors</div>
+    <div class="kpi-label">Other results</div>
     <div class="kpi-value {% if total_errors > 0 %}amber{% endif %}">{{ total_errors }}</div>
-    <div class="kpi-foot"><span class="muted">across all tools</span></div>
+    <div class="kpi-foot"><span class="muted">empty, not found or error</span></div>
   </div>
 </div>
 
@@ -63,51 +63,37 @@
   <div class="panel-header">
     <div>
       <h2 class="panel-title">Tool calls - last {{ window_days }}d</h2>
-      <div class="panel-sub">By tool name</div>
+      <div class="panel-sub">Call volume and response times by tool</div>
     </div>
   </div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:0">
-    <!-- Bar rows -->
-    <div style="border-right:1px solid var(--border)">
-      {% for t in tool_stats %}
-      <div class="bar-row">
-        <span class="name">{{ t.tool_name }}</span>
-        <div class="bar">
-          <div class="bar-fill" style="width:{{ ((t.calls / max_calls) * 100) | round(1) }}%"></div>
-        </div>
-        <span class="count">{{ t.calls }}</span>
-      </div>
-      {% endfor %}
-    </div>
-    <!-- Stats table -->
-    <div>
-      <table class="grid">
-        <thead>
-          <tr>
-            <th>Tool</th>
-            <th class="num">p50</th>
-            <th class="num">p95</th>
-            <th class="num">Errors</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for t in tool_stats %}
-          <tr>
-            <td><code>{{ t.tool_name }}</code></td>
-            <td class="num">{{ t.p50_latency_ms | round(0) | int }}ms</td>
-            <td class="num">{{ t.p95_latency_ms | round(0) | int }}ms</td>
-            <td class="num">
-              {% if t.error_count > 0 %}
-                <span class="badge red">{{ t.error_count }}</span>
-              {% else %}
-                <span class="muted">0</span>
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+  <div class="panel-body flush">
+    <table class="grid" id="tool-stats">
+      <thead>
+        <tr>
+          <th>Tool</th>
+          <th class="num">Calls</th>
+          <th class="num">p50</th>
+          <th class="num">p95</th>
+          <th class="num">Other results</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tool_stats %}
+        <tr>
+          <td><code>{{ t.tool_name }}</code></td>
+          <td class="num">
+            <div class="call-count">
+              <div class="bar"><div class="bar-fill" style="width:{{ (100 * t.calls / max_calls) | round(1) }}%"></div></div>
+              {{ t.calls }}
+            </div>
+          </td>
+          <td class="num">{{ t.p50_latency_ms | round(0) | int }}ms</td>
+          <td class="num">{{ t.p95_latency_ms | round(0) | int }}ms</td>
+          <td class="num"><span class="{{ 'badge amber' if t.error_count else 'muted' }}">{{ t.error_count }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </div>
 
@@ -138,7 +124,7 @@
         <tr>
           <td><code>{{ d.doc_path }}</code></td>
           <td class="num">{{ d.fetches }}</td>
-          <td class="muted">{{ d.last_fetched | since }}</td>
+          <td data-value="{{ d.last_fetched }}" class="muted">{{ d.last_fetched | since }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -151,6 +137,7 @@
 
 {% block page_script %}
 <script>
+initTableSort('tool-stats');
 initTableSort('doc-fetch-table');
 </script>
 {% endblock %}

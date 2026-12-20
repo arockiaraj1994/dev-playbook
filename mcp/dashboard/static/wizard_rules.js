@@ -9,6 +9,10 @@
 
   // --- Expand / collapse all ------------------------------------------------
 
+  const checks = document.querySelectorAll(".rule-label input[type=checkbox]");
+  document.getElementById("rules-form").addEventListener("change", () => {
+    document.getElementById("enabled-rules").textContent = Array.from(checks).filter(c => c.checked).length;
+  });
   var toggle = document.getElementById("toggle-all");
   if (toggle) {
     var cats = document.querySelectorAll("details.rule-category");
@@ -110,7 +114,8 @@
     modal.hidden = true;
     bodyEl.textContent = "";
     if (lastFocus) {
-      lastFocus.focus();
+      const trigger = lastFocus;
+      queueMicrotask(() => trigger.focus());
       lastFocus = null;
     }
   }

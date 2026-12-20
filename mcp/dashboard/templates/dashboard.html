@@ -1,706 +1,130 @@
 {% extends "base.html" %}
 {% import "_macros.html" as ui %}
-{% block title %}Dashboard - {{ server_label }}{% endblock %}
-{% block crumb %}Dashboard{% endblock %}
-
+{% block title %}Overview · {{ server_label }}{% endblock %}
+{% block crumb %}Overview{% endblock %}
 {% block content %}
-
 <div class="page-header">
   <div>
-    <h1 class="page-title">Dashboard</h1>
-    <p class="page-sub"><span class="live-pulse" id="live-indicator" title="Updates every 30s"></span>Live view of your team's MCP usage · <span id="sub-connected">{{ summary.connected }}</span> editor{% if summary.connected != 1 %}s{% endif %} connected right now</p>
+    <h1 class="page-title">Overview</h1>
+    <p class="page-sub">How your team uses Dev Playbook</p>
   </div>
   <div class="page-actions">
-    <div class="chip-row" id="range-chips">
-      <a href="?window=24h" class="chip {% if window == '24h' %}active{% endif %}">24h</a>
-      <a href="?window=7d"  class="chip {% if window == '7d'  %}active{% endif %}">7d</a>
-      <a href="?window=30d" class="chip {% if window == '30d' %}active{% endif %}">30d</a>
+    <div class="chip-row" aria-label="Reporting period" role="group">
+      {% for key, label in [('24h','24 hours'),('7d','7 days'),('30d','30 days')] %}
+      <a href="?window={{ key }}" class="chip {{ 'active' if window == key }}" {% if window == key %}aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
     </div>
   </div>
 </div>
 
-<!-- ── KPI grid ────────────────────────────────────────────────── -->
-<div class="kpi-grid">
-
-  <!-- Currently connected -->
-  <div class="kpi">
-    <div class="kpi-label">
-      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-subtle)"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
-      Currently connected
-    </div>
-    <div class="kpi-value indigo" id="kpi-connected">{{ summary.connected }}</div>
-    <div class="kpi-foot">
-      <span class="badge live"><span class="badge-dot"></span>open SSE</span>
-      <span>initialized in last 4h</span>
-    </div>
-  </div>
-
-  <!-- Tool calls 24h -->
-  <div class="kpi">
-    <div class="kpi-label">
-      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-subtle)"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-      Tool calls ({{ window }})
-    </div>
-    <div class="kpi-value" id="kpi-calls">{{ summary.calls_today }}</div>
-    <div class="kpi-foot">
-      {% if summary.calls_trend > 0 %}
-        <span class="kpi-trend up">
-          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
-          +{{ summary.calls_trend }}%
-        </span>
-      {% elif summary.calls_trend < 0 %}
-        <span class="kpi-trend down">
-          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17"/><path d="M17 17H7V7"/></svg>
-          {{ summary.calls_trend }}%
-        </span>
-      {% else %}
-        <span class="kpi-trend"> - </span>
-      {% endif %}
-      <span>vs previous {{ window }}</span>
-    </div>
-    <div class="kpi-spark" id="spark-calls"></div>
-  </div>
-
-  <!-- Active vs inactive -->
-  <div class="kpi">
-    <div class="kpi-label">
-      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-subtle)"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      Active vs inactive
-    </div>
-    <div style="display:flex;align-items:baseline;gap:10px">
-      <span class="kpi-value green">{{ summary.active }}</span>
-      <span class="muted">/ {{ summary.configured }}</span>
-    </div>
-    <div class="kpi-foot" style="gap:12px">
-      <span>
-        <span style="display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--amber-500);margin-right:4px"></span>
-        {{ summary.inactive }} inactive
-      </span>
-      <span>
-        <span style="display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--text-subtle);margin-right:4px"></span>
-        {{ summary.never_called }} never called
-      </span>
-    </div>
-  </div>
-
-  <!-- Zero-result searches -->
-  <div class="kpi">
-    <div class="kpi-label">
-      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-subtle)"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-      Zero-result searches
-    </div>
-    <div class="kpi-value {% if summary.zero_today > 0 %}amber{% endif %}" id="kpi-zero">{{ summary.zero_today }}</div>
-    <div class="kpi-foot">
-      {% if summary.zero_trend > 0 %}
-        <span class="kpi-trend down">↑{{ summary.zero_trend }}</span>
-      {% elif summary.zero_trend < 0 %}
-        <span class="kpi-trend up">↓{{ summary.zero_trend | abs }}</span>
-      {% endif %}
-      <span>rule-doc gaps to investigate</span>
-    </div>
-  </div>
-
-</div>
-
-<!-- ── Chart grid: area chart + Live now ────────────────────────── -->
-<div class="chart-grid">
-
-  <!-- Calls over time -->
-  <div class="panel">
-    <div class="panel-header">
-      <div>
-        <h2 class="panel-title">Tool calls - last {{ window }}</h2>
-        <div class="panel-sub">{% if window == '24h' %}Hourly{% else %}Daily{% endif %} volume by status</div>
-      </div>
-      <div class="legend">
-        <span class="legend-item"><span class="legend-dot" style="background:var(--chart-ok)"></span>ok</span>
-        <span class="legend-item"><span class="legend-dot" style="background:var(--chart-err)"></span>errors</span>
+<div id="overview" data-hourly="{{ hourly_json }}" data-daily="{{ daily_json }}">
+{% if not calls %}
+  <section class="welcome">
+    <div>
+      <h2>{{ 'Connect your first editor' if projects else 'Set up your workspace' }}</h2>
+      <p>{% if projects %}Your project standards are ready. Connect an editor to request a document and see tool activity here.
+      {% else %}Give your coding assistants the same project rules, workflows and checks your team uses.{% endif %}</p>
+      <div class="page-actions">
+        {% if not projects %}
+          {% if is_admin %}<a class="btn btn-primary" href="/dashboard/standards/new-project">New project</a>
+          {% elif not signed_in %}<a class="btn btn-primary" href="/login">Sign in to add a project</a>
+          {% else %}<p>Ask an admin to add your project.</p>{% endif %}
+        {% endif %}
+        <a class="btn {{ 'btn-primary' if projects }}" href="/dashboard/setup">Connect an editor</a>
       </div>
     </div>
-    <div class="panel-body">
-      <div id="chart-hourly" class="chart-host"></div>
-    </div>
-  </div>
-
-  <!-- Live now -->
-  <div class="panel">
-    <div class="panel-header">
-      <div>
-        <h2 class="panel-title">Live now</h2>
-        <div class="panel-sub">Initialized in last 4 hours</div>
-      </div>
-      <span class="badge live"><span class="badge-dot"></span><span id="live-count">{{ summary.connected }}</span></span>
-    </div>
-    <div class="panel-body flush" id="live-now-body">
-      {% if not summary.live_users %}
-        {{ ui.empty("No active connections right now.", margin="12px") }}
-      {% else %}
-      <div class="live-list">
-        {% for u in summary.live_users %}
-        <div class="live-item">
-          {{ ui.avatar(u.user_name, size=26, font=11) }}
-          <div class="meta">
-            <div class="name">{{ u.user_name }}</div>
-            <div class="where">{{ u.editor }} · {{ u.calls_24h }} calls today</div>
+    <img src="/dashboard/static/handbook.svg" alt="">
+  </section>
+  <section class="panel">
+    <div class="panel-header"><h2 class="panel-title">Getting started</h2></div>
+    {% for url,title,desc in [('standards','Project standards','Choose a language and review the starter rules for your repository.'),('setup','Editor connection','Use the server address and instructions for your MCP client.'),('activity','First tool call','Ask your assistant to list the language templates, then check the activity feed.')] %}
+    <a class="guide-row" href="/dashboard/{{ url }}"><span>{{ loop.index }}</span><div><strong>{{ title }}</strong><p>{{ desc }}</p></div>{{ ui.chevron() }}</a>
+    {% endfor %}
+  </section>
+{% else %}
+  <div class="volume panel">
+    <section class="plot">
+      <div class="plot-head">
+        <div>
+          <h2>Tool calls</h2>
+          <div class="volume-number">{{ "{:,}".format(summary.calls_today) }}
+            {% if summary.calls_trend %}<span class="trend" title="Relative to the previous {{ window }}">{{ '%+g'|format(summary.calls_trend) }}%</span>{% endif %}
           </div>
-          <span class="when">{{ u.last_call | since }}</span>
         </div>
-        {% endfor %}
+        <div class="legend">
+          <span class="legend-item"><i></i>Successful</span>
+          <span class="legend-item"><i></i>Other results</span>
+        </div>
       </div>
-      {% endif %}
-    </div>
-  </div>
-
-</div>
-
-<!-- ── Bottom row: Top tools + Search activity ──────────────────── -->
-<div class="chart-row">
-
-  <!-- Top tools -->
-  <div class="panel">
-    <div class="panel-header">
-      <div>
-        <h2 class="panel-title">Top tools ({{ window }})</h2>
-        <div class="panel-sub">By call volume</div>
-      </div>
-      <a href="/dashboard/tools" class="btn btn-ghost" style="font-size:12px">
-        View all
-        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      {% if summary.calls_today %}
+      <div id="chart-hourly" class="chart-host" aria-hidden="true"></div>
+      <details class="chart-data"><summary>View {{ 'hourly' if window == '24h' else 'daily' }} data (UTC)</summary>
+        <table class="grid"><thead><tr><th>Time</th><th>Successful</th><th>Other results</th></tr></thead>
+          <tbody>{% for d in summary.hourly %}<tr><td>{{ d.detail or d.label }}</td><td>{{ d.ok }}</td><td>{{ d.err }}</td></tr>{% endfor %}</tbody></table>
+      </details>
+      {% else %}{{ ui.empty("No calls in this period. Select a longer reporting period to see older activity.") }}{% endif %}
+    </section>
+    <div class="measures">
+      <a href="/dashboard/standards">
+        <span class="measure-icon">{{ ui.icon('book') }}</span>
+        <div>Standards projects<strong>{{ projects|length }}</strong></div>{{ ui.chevron() }}
+      </a>
+      <a href="/dashboard/users">
+        <span class="measure-icon">{{ ui.icon('users') }}</span>
+        <div>Active users · {{ inactive_days }}d<strong>{{ summary.active }} <small>of <span>{{ summary.configured }}</span></small></strong>
+          <span class="detail">{{ summary.inactive }} inactive · {{ summary.never_called }} never called</span></div>{{ ui.chevron() }}
+      </a>
+      <a href="/dashboard/searches">
+        <span class="measure-icon">{{ ui.icon('search') }}</span>
+        <div>Zero-result searches<strong>{{ summary.zero_today }}</strong></div>{{ ui.chevron() }}
       </a>
     </div>
-    <div class="panel-body flush" id="top-tools-body">
-      {% if not summary.top_tools %}
-        {{ ui.empty("No tool calls in this window.", margin="8px") }}
-      {% else %}
-        {% for t in summary.top_tools %}
-        <div class="bar-row">
-          <span class="name">{{ t.tool }}</span>
-          <div class="bar"><div class="bar-fill" style="width:{{ (t.share * 100) | round(1) }}%"></div></div>
-          <span class="count">{{ t.calls }}</span>
-        </div>
-        {% endfor %}
-      {% endif %}
-    </div>
   </div>
-
-  <!-- Search activity 7d -->
-  <div class="panel">
-    <div class="panel-header">
-      <div>
-        <h2 class="panel-title">Search activity (7d)</h2>
-        <div class="panel-sub">By tool family</div>
+  <div class="overview-columns">
+    <section class="panel">
+      <div class="panel-header"><h2 class="panel-title">Most used tools</h2><a href="/dashboard/tools?days={{ 1 if window == '24h' else window[:-1] }}">View tools {{ ui.chevron() }}</a></div>
+      <div class="rankings">
+        {% for t in summary.top_tools %}
+        <div class="ranking" title="{{ t.tool }}">
+          <span>{{ t.tool|replace('playbook_', '') }}</span>
+          <div><i style="width:{{ t.share*100 }}%"></i></div>
+          <strong>{{ "{:,}".format(t.calls) }}</strong>
+        </div>
+        {% else %}{{ ui.empty("No tools used in this period.") }}{% endfor %}
       </div>
-      <div class="legend">
-        <span class="legend-item"><span class="legend-dot" style="background:var(--chart-cat-search)"></span>search</span>
-        <span class="legend-item"><span class="legend-dot" style="background:var(--chart-cat-get)"></span>get</span>
-        <span class="legend-item"><span class="legend-dot" style="background:var(--chart-cat-start)"></span>start</span>
+    </section>
+    <section class="panel">
+      <div class="panel-header"><h2 class="panel-title">Recent editors <span class="tally">{{ summary.connected }}</span></h2><a href="/dashboard/users">View users {{ ui.chevron() }}</a></div>
+      <div class="live-list">
+        {% for u in summary.live_users %}
+        <a href="/dashboard/users/{{ u.user_name|urlencode }}" class="live-item">
+          {{ ui.avatar(u.user_name,34,14) }}
+          <div class="meta"><strong>{{ u.user_name }}</strong><div class="where">{{ u.editor }}</div></div>
+          <span class="when">{{ u.last_call|since }}</span>
+        </a>
+        {% else %}{{ ui.empty("No editors initialized in the last four hours.") }}{% endfor %}
       </div>
+      {% if summary.live_users %}<p class="footnote">Initialized in the last 4 hours</p>{% endif %}
+    </section>
+  </div>
+  <section class="panel">
+    <div class="panel-header"><h2 class="panel-title">Recent activity</h2><a href="/dashboard/activity">View activity {{ ui.chevron() }}</a></div>
+    <div class="panel-body flush">{{ ui.calls_table(calls, table_id="recent-calls-table") }}</div>
+  </section>
+  <section class="panel">
+    <div class="panel-header"><h2 class="panel-title">Tool families · 7 days</h2>
+      <div class="legend">{% for key in ['search','get','start'] %}<span class="legend-item"><span class="legend-dot" style="background:var(--chart-cat-{{ key }})"></span>{{ key }}</span>{% endfor %}</div>
     </div>
     <div class="panel-body">
-      <div id="chart-daily" class="chart-host chart-host--daily"></div>
+      <div id="chart-daily" class="chart-host" aria-hidden="true"></div>
+      <details class="chart-data"><summary>View daily data (UTC)</summary>
+        <table class="grid"><thead><tr><th>Day</th><th>Search</th><th>Get</th><th>Start</th></tr></thead>
+        <tbody>{% for d in summary.daily %}<tr><td>{{ d.label }}</td><td>{{ d.search }}</td><td>{{ d.get }}</td><td>{{ d.start }}</td></tr>{% endfor %}</tbody></table>
+      </details>
     </div>
-  </div>
-
+  </section>
+{% endif %}
 </div>
-
-<!-- ── Recent activity ───────────────────────────────────────────── -->
-<div class="panel">
-  <div class="panel-header">
-    <div>
-      <h2 class="panel-title">Recent activity</h2>
-      <div class="panel-sub">Latest tool calls across all users</div>
-    </div>
-    <a href="/dashboard/activity" class="btn btn-ghost" style="font-size:12px">
-      Open feed
-      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-    </a>
-  </div>
-  <div class="panel-body flush" id="recent-activity-body">
-    {% if not calls %}
-      {{ ui.empty("No tool calls recorded yet.", margin="8px") }}
-    {% else %}
-    {{ ui.calls_table(calls, table_id="recent-calls-table") }}
-    {% endif %}
-  </div>
-</div>
-
+<p id="refresh-note" class="footnote" role="status">Updates every 30 seconds</p>
 {% endblock %}
-
-{% block page_script %}
-<script>
-/* ── Chart data injected from server ─────────────────────── */
-var HOURLY = {{ hourly_json | safe }};
-var DAILY  = {{ daily_json | safe }};
-var WINDOW = "{{ window }}";
-
-/* ── Schematic SVG charts + live polling ─────────────────── */
-(function () {
-  var REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  function svgEl(tag, attrs) {
-    var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
-    return el;
-  }
-  function pts2path(pts) {
-    return pts.map(function (p, i) {
-      return (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1);
-    }).join(' ');
-  }
-  function niceMax(v) {
-    return v <= 5 ? 5 : v <= 10 ? 10 : v <= 20 ? 20 : Math.ceil(v / 5) * 5;
-  }
-  function tip(host) {
-    var t = host.querySelector('.chart-tip');
-    if (!t) {
-      t = document.createElement('div');
-      t.className = 'chart-tip';
-      host.appendChild(t);
-    }
-    return t;
-  }
-  function moveTip(host, t, px, py) {
-    var w = host.clientWidth;
-    t.style.display = 'block';
-    t.style.left = Math.min(px + 12, w - t.offsetWidth - 4) + 'px';
-    t.style.top = Math.max(py - t.offsetHeight - 10, 2) + 'px';
-  }
-  function tipRow(t, color, label, value) {
-    var row = document.createElement('div');
-    row.className = 'tip-row';
-    var dot = document.createElement('span');
-    dot.className = 'tip-dot';
-    dot.style.background = color;
-    var txt = document.createElement('span');
-    txt.textContent = label + ' ' + value;
-    row.appendChild(dot); row.appendChild(txt);
-    t.appendChild(row);
-  }
-
-  /* Fine drafting grid + labeled Y ticks */
-  function drawGrid(svg, pad, width, height, innerW, innerH, maxV, xSteps) {
-    var yTicks = 4, yi, gy, gx;
-    for (var xi = 0; xi <= xSteps; xi++) {
-      gx = pad.l + (innerW / xSteps) * xi;
-      svg.appendChild(svgEl('line', {
-        x1: gx, x2: gx, y1: pad.t, y2: pad.t + innerH,
-        stroke: 'var(--grid-line)', 'stroke-width': 1
-      }));
-    }
-    for (yi = 0; yi <= yTicks; yi++) {
-      var v = Math.round((maxV / yTicks) * yi);
-      gy = pad.t + innerH - (v / maxV) * innerH;
-      svg.appendChild(svgEl('line', {
-        x1: pad.l, x2: width - pad.r, y1: gy, y2: gy,
-        stroke: yi === 0 ? 'var(--grid-line-strong)' : 'var(--grid-line)',
-        'stroke-width': 1
-      }));
-      var lbl = svgEl('text', {
-        x: pad.l - 8, y: gy + 4, 'font-size': '10',
-        fill: 'var(--text-subtle)', 'text-anchor': 'end',
-        'font-family': 'var(--font-mono)'
-      });
-      lbl.textContent = v;
-      svg.appendChild(lbl);
-    }
-  }
-
-  /* ── Area / line chart with crosshair + measurement guides ─ */
-  function drawAreaLine(containerId, data, series, height) {
-    var wrap = document.getElementById(containerId);
-    if (!wrap || !data.length) return;
-    wrap.innerHTML = '';
-    var pad = { l: 34, r: 10, t: 10, b: 22 };
-    var width = Math.max(wrap.clientWidth || 600, 120);
-    height = Math.max(wrap.clientHeight || height || 180, 120);
-    var innerW = Math.max(50, width - pad.l - pad.r);
-    var innerH = Math.max(40, height - pad.t - pad.b);
-
-    var allVals = [];
-    series.forEach(function (s) { data.forEach(function (d) { allVals.push(d[s.key] || 0); }); });
-    var maxV = niceMax(Math.max.apply(null, allVals.concat([1])));
-
-    var stepX = innerW / (data.length - 1 || 1);
-    var toX = function (i) { return pad.l + i * stepX; };
-    var toY = function (v) { return pad.t + innerH - (v / maxV) * innerH; };
-
-    var svg = svgEl('svg', { width: width, height: height, viewBox: '0 0 ' + width + ' ' + height });
-    drawGrid(svg, pad, width, height, innerW, innerH, maxV, Math.min(data.length - 1, 12) || 1);
-
-    /* X labels, thinned */
-    var every = Math.max(1, Math.ceil(data.length / 8));
-    data.forEach(function (d, i) {
-      if (i % every !== 0) return;
-      var lbl = svgEl('text', {
-        x: toX(i), y: height - 4, 'font-size': '10',
-        fill: 'var(--text-muted)', 'text-anchor': 'middle',
-        'font-family': 'var(--font-mono)'
-      });
-      lbl.textContent = d.label || '';
-      svg.appendChild(lbl);
-    });
-
-    series.forEach(function (s) {
-      var pts = data.map(function (d, i) { return [toX(i), toY(d[s.key] || 0)]; });
-      var lineD = pts2path(pts);
-      if (s.fill) {
-        var areaD = lineD +
-          ' L' + toX(data.length - 1).toFixed(1) + ',' + toY(0).toFixed(1) +
-          ' L' + toX(0).toFixed(1) + ',' + toY(0).toFixed(1) + ' Z';
-        svg.appendChild(svgEl('path', { d: areaD, fill: s.fill }));
-      }
-      var line = svgEl('path', {
-        d: lineD, fill: 'none', stroke: s.stroke,
-        'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'
-      });
-      svg.appendChild(line);
-      if (!REDUCED) {
-        var len = line.getTotalLength ? 0 : 0;
-        try { len = line.getTotalLength(); } catch (e) { len = 0; }
-        if (len > 0) {
-          line.style.setProperty('--draw-len', len);
-          line.classList.add('chart-draw');
-        }
-      }
-    });
-
-    /* Hover layer: crosshair + dotted guides + tooltip */
-    var hover = svgEl('g', { 'pointer-events': 'none', visibility: 'hidden' });
-    var vline = svgEl('line', {
-      y1: pad.t, y2: pad.t + innerH,
-      stroke: 'var(--text-subtle)', 'stroke-width': 1, 'stroke-dasharray': '3 3'
-    });
-    hover.appendChild(vline);
-    var guides = series.map(function (s) {
-      var g = svgEl('line', {
-        x1: pad.l, stroke: s.stroke, 'stroke-width': 1, 'stroke-dasharray': '2 3', opacity: 0.7
-      });
-      hover.appendChild(g);
-      return g;
-    });
-    var dots = series.map(function (s) {
-      var c = svgEl('circle', { r: 3.5, fill: s.stroke, stroke: 'var(--bg-elevated)', 'stroke-width': 2 });
-      hover.appendChild(c);
-      return c;
-    });
-    svg.appendChild(hover);
-
-    var overlay = svgEl('rect', {
-      x: pad.l, y: pad.t, width: innerW, height: innerH, fill: 'transparent'
-    });
-    svg.appendChild(overlay);
-    var t = tip(wrap);
-
-    function onMove(evt) {
-      var rect = svg.getBoundingClientRect();
-      var mx = evt.clientX - rect.left;
-      var i = Math.round((mx - pad.l) / (stepX || 1));
-      i = Math.max(0, Math.min(data.length - 1, i));
-      var d = data[i];
-      var x = toX(i);
-      vline.setAttribute('x1', x); vline.setAttribute('x2', x);
-      series.forEach(function (s, si) {
-        var y = toY(d[s.key] || 0);
-        dots[si].setAttribute('cx', x); dots[si].setAttribute('cy', y);
-        guides[si].setAttribute('x2', x);
-        guides[si].setAttribute('y1', y); guides[si].setAttribute('y2', y);
-      });
-      hover.setAttribute('visibility', 'visible');
-      t.innerHTML = '';
-      var lab = document.createElement('span');
-      lab.className = 'tip-label';
-      lab.textContent = d.label || '';
-      t.appendChild(lab);
-      series.forEach(function (s) { tipRow(t, s.stroke, s.key, d[s.key] || 0); });
-      moveTip(wrap, t, x, toY(Math.max.apply(null, series.map(function (s) { return d[s.key] || 0; }))));
-    }
-    function onLeave() {
-      hover.setAttribute('visibility', 'hidden');
-      t.style.display = 'none';
-    }
-    overlay.addEventListener('mousemove', onMove);
-    overlay.addEventListener('mouseleave', onLeave);
-
-    wrap.appendChild(svg);
-  }
-
-  /* ── Stacked bars: 2px surface gaps, rounded data-end, hover ─ */
-  function drawStackedBars(containerId, data, keys, colors, height) {
-    var wrap = document.getElementById(containerId);
-    if (!wrap || !data.length) return;
-    wrap.innerHTML = '';
-    var pad = { l: 34, r: 10, t: 8, b: 22 };
-    var width = Math.max(wrap.clientWidth || 400, 120);
-    height = Math.max(wrap.clientHeight || height || 120, 100);
-    var innerW = Math.max(50, width - pad.l - pad.r);
-    var innerH = Math.max(40, height - pad.t - pad.b);
-
-    var totals = data.map(function (d) {
-      return keys.reduce(function (s, k) { return s + (d[k] || 0); }, 0);
-    });
-    var maxV = niceMax(Math.max.apply(null, totals.concat([1])));
-
-    var bandW = innerW / data.length;
-    var barW = Math.min(30, bandW * 0.5);
-
-    var svg = svgEl('svg', { width: width, height: height });
-    drawGrid(svg, pad, width, height, innerW, innerH, maxV, data.length);
-
-    var t = tip(wrap);
-
-    data.forEach(function (d, i) {
-      var cx = pad.l + bandW * i + bandW / 2;
-      var cy = pad.t + innerH;
-      var segs = [];
-      keys.forEach(function (k, ki) {
-        var val = d[k] || 0;
-        if (!val) return;
-        var hPx = (val / maxV) * innerH;
-        cy -= hPx;
-        segs.push({ k: k, ki: ki, y: cy, h: hPx });
-      });
-      segs.forEach(function (s, si) {
-        var isTop = si === segs.length - 1;
-        var gap = si > 0 ? 1 : 0;   /* 2px visual gap = 1px shaved off both segs */
-        var rect = svgEl('rect', {
-          x: cx - barW / 2,
-          y: s.y + gap,
-          width: barW,
-          height: Math.max(1, s.h - gap - (isTop ? 0 : 1)),
-          fill: colors[s.ki],
-          rx: isTop ? '4' : '0'
-        });
-        svg.appendChild(rect);
-      });
-      /* per-band hover target */
-      var hit = svgEl('rect', {
-        x: pad.l + bandW * i, y: pad.t, width: bandW, height: innerH, fill: 'transparent'
-      });
-      hit.addEventListener('mousemove', function (evt) {
-        t.innerHTML = '';
-        var lab = document.createElement('span');
-        lab.className = 'tip-label';
-        lab.textContent = d.label || '';
-        t.appendChild(lab);
-        for (var ki = keys.length - 1; ki >= 0; ki--) {
-          tipRow(t, colors[ki], keys[ki], d[keys[ki]] || 0);
-        }
-        moveTip(wrap, t, cx, pad.t + 10);
-      });
-      hit.addEventListener('mouseleave', function () { t.style.display = 'none'; });
-      svg.appendChild(hit);
-
-      var lbl = svgEl('text', {
-        x: cx, y: height - 4, 'font-size': '10',
-        fill: 'var(--text-muted)', 'text-anchor': 'middle',
-        'font-family': 'var(--font-mono)'
-      });
-      lbl.textContent = d.label || '';
-      svg.appendChild(lbl);
-    });
-
-    wrap.appendChild(svg);
-  }
-
-  /* ── KPI sparkline (totals over the window) ─────────────── */
-  function drawSparkline(containerId, data) {
-    var wrap = document.getElementById(containerId);
-    if (!wrap || !data.length) return;
-    wrap.innerHTML = '';
-    var w = wrap.clientWidth || 72, h = wrap.clientHeight || 24;
-    var maxV = Math.max.apply(null, data.map(function (d) { return d.total || 0; }).concat([1]));
-    var stepX = w / (data.length - 1 || 1);
-    var pts = data.map(function (d, i) {
-      return [i * stepX, h - 2 - ((d.total || 0) / maxV) * (h - 4)];
-    });
-    var svg = svgEl('svg', { width: w, height: h, viewBox: '0 0 ' + w + ' ' + h });
-    svg.appendChild(svgEl('path', {
-      d: pts2path(pts), fill: 'none', stroke: 'var(--chart-ok)',
-      'stroke-width': '1.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-      opacity: 0.8
-    }));
-    wrap.appendChild(svg);
-  }
-
-  function render() {
-    drawAreaLine('chart-hourly', HOURLY, [
-      { key: 'ok',  stroke: 'var(--chart-ok)',  fill: 'var(--chart-ok-fill)' },
-      { key: 'err', stroke: 'var(--chart-err)', fill: 'var(--chart-err-fill)' }
-    ], 180);
-    drawStackedBars('chart-daily', DAILY,
-      ['start', 'get', 'search'],
-      ['var(--chart-cat-start)', 'var(--chart-cat-get)', 'var(--chart-cat-search)'],
-      120);
-    drawSparkline('spark-calls', HOURLY);
-  }
-
-  render();
-  var resizeTimer;
-  window.addEventListener('resize', function () {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(render, 120);
-  });
-
-  /* ── Live polling (30s) ─────────────────────────────────── */
-  function since(iso) {
-    if (!iso) return ' - ';
-    var s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-    if (s < 60) return Math.floor(s) + 's ago';
-    if (s < 3600) return Math.floor(s / 60) + 'm ago';
-    if (s < 86400) return Math.floor(s / 3600) + 'h ago';
-    return Math.floor(s / 86400) + 'd ago';
-  }
-  function hashHue(name) {
-    var h = 0;
-    for (var i = 0; i < name.length; i++) h += name.charCodeAt(i);
-    return h % 360;
-  }
-  function avatarEl(name, size, font) {
-    var el = document.createElement('div');
-    el.className = 'avatar';
-    el.style.width = size + 'px'; el.style.height = size + 'px';
-    el.style.fontSize = font + 'px';
-    var hue = hashHue(name), hue2 = (hue + 30) % 360;
-    el.style.background = 'linear-gradient(135deg, hsl(' + hue + ' 65% 70%), hsl(' + hue2 + ' 60% 50%))';
-    el.textContent = (name[0] || '?').toUpperCase();
-    return el;
-  }
-  function setText(id, value) {
-    var el = document.getElementById(id);
-    if (el) el.textContent = value;
-  }
-  function statusBadge(status) {
-    var span = document.createElement('span');
-    var cls = status === 'ok' ? 'green' : (status === 'empty' || status === 'not_found') ? 'amber' : 'red';
-    span.className = 'badge ' + cls;
-    span.textContent = status === 'not_found' ? 'not found' : status;
-    return span;
-  }
-
-  function patchLive(users) {
-    var body = document.getElementById('live-now-body');
-    if (!body) return;
-    body.innerHTML = '';
-    if (!users.length) {
-      var e = document.createElement('div');
-      e.className = 'empty'; e.style.margin = '12px';
-      e.textContent = 'No active connections right now.';
-      body.appendChild(e);
-      return;
-    }
-    var listEl = document.createElement('div');
-    listEl.className = 'live-list';
-    users.forEach(function (u) {
-      var item = document.createElement('div');
-      item.className = 'live-item';
-      item.appendChild(avatarEl(u.user_name, 26, 11));
-      var meta = document.createElement('div');
-      meta.className = 'meta';
-      var name = document.createElement('div');
-      name.className = 'name'; name.textContent = u.user_name;
-      var where = document.createElement('div');
-      where.className = 'where';
-      where.textContent = u.editor + ' \u00b7 ' + u.calls_24h + ' calls today';
-      meta.appendChild(name); meta.appendChild(where);
-      var when = document.createElement('span');
-      when.className = 'when'; when.textContent = since(u.last_call);
-      item.appendChild(meta); item.appendChild(when);
-      listEl.appendChild(item);
-    });
-    body.appendChild(listEl);
-  }
-
-  function patchTopTools(tools) {
-    var body = document.getElementById('top-tools-body');
-    if (!body) return;
-    body.innerHTML = '';
-    if (!tools.length) {
-      var e = document.createElement('div');
-      e.className = 'empty'; e.style.margin = '8px';
-      e.textContent = 'No tool calls in this window.';
-      body.appendChild(e);
-      return;
-    }
-    tools.forEach(function (tItem) {
-      var row = document.createElement('div');
-      row.className = 'bar-row';
-      var name = document.createElement('span');
-      name.className = 'name'; name.textContent = tItem.tool;
-      var bar = document.createElement('div');
-      bar.className = 'bar';
-      var fill = document.createElement('div');
-      fill.className = 'bar-fill';
-      fill.style.width = (tItem.share * 100).toFixed(1) + '%';
-      bar.appendChild(fill);
-      var count = document.createElement('span');
-      count.className = 'count'; count.textContent = tItem.calls;
-      row.appendChild(name); row.appendChild(bar); row.appendChild(count);
-      body.appendChild(row);
-    });
-  }
-
-  function patchRecent(calls) {
-    var table = document.getElementById('recent-calls-table');
-    if (!table || !calls.length) return;
-    var tbody = table.querySelector('tbody');
-    tbody.innerHTML = '';
-    calls.forEach(function (c) {
-      var tr = document.createElement('tr');
-      tr.dataset.status = c.status;
-      function td(cls) {
-        var cell = document.createElement('td');
-        if (cls) cell.className = cls;
-        tr.appendChild(cell);
-        return cell;
-      }
-      var when = td('muted mono'); when.style.fontSize = '12px';
-      when.textContent = since(c.created_at);
-      var user = td('');
-      var cellWrap = document.createElement('div');
-      cellWrap.className = 'user-cell';
-      cellWrap.appendChild(avatarEl(c.user_name, 22, 9));
-      var a = document.createElement('a');
-      a.href = '/dashboard/users/' + encodeURIComponent(c.user_name);
-      a.textContent = c.user_name;
-      cellWrap.appendChild(a);
-      user.appendChild(cellWrap);
-      td('muted').textContent = c.editor_name || ' - ';
-      var toolCell = td('');
-      var code = document.createElement('code');
-      code.textContent = c.tool_name;
-      toolCell.appendChild(code);
-      td('muted truncate').textContent = c.args_summary || '';
-      td('num').textContent = c.latency_ms + 'ms';
-      td('').appendChild(statusBadge(c.status));
-      tbody.appendChild(tr);
-    });
-  }
-
-  function poll() {
-    if (document.hidden) return;
-    fetch('/dashboard/api/summary?window=' + encodeURIComponent(WINDOW), { credentials: 'same-origin' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (data) {
-        if (!data) return;
-        HOURLY = data.hourly;
-        DAILY = data.daily;
-        setText('kpi-connected', data.connected);
-        setText('sub-connected', data.connected);
-        setText('live-count', data.connected);
-        setText('kpi-calls', data.calls_today);
-        setText('kpi-zero', data.zero_today);
-        patchLive(data.live_users || []);
-        patchTopTools(data.top_tools || []);
-        patchRecent(data.recent_calls || []);
-        render();
-      })
-      .catch(function () { /* transient network error - next poll retries */ });
-  }
-  setInterval(poll, 30000);
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) poll();
-  });
-
-})();
-</script>
-{% endblock %}
+{% block page_script %}<script src="/dashboard/static/overview.js"></script>{% endblock %}

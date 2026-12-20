@@ -291,3 +291,28 @@ async def test_get_user_aggregates(store: MetricsStore) -> None:
     top = dict(detail.top_tools)
     assert top["list_projects"] == 2
     assert top["get_pattern"] == 1
+
+
+@pytest.mark.parametrize("days", [1, 7, 30])
+async def test_rolling_chart_includes_both_partial_buckets(
+    store: MetricsStore, monkeypatch: pytest.MonkeyPatch, days: int
+) -> None:
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 3, 12, 30, tzinfo=UTC)
+
+    monkeypatch.setattr("metrics.datetime", Clock)
+    start = Clock.now() - timedelta(days=days)
+    with sqlite3.connect(store.path) as conn:
+        for stamp in (start - timedelta(minutes=1), start, Clock.now() - timedelta(minutes=5)):
+            conn.execute(
+                """INSERT INTO calls (user_id, user_name, tool_name, latency_ms, status, created_at)
+                   VALUES ('a', 'alice', 'demo', 1, 'ok', ?)""",
+                (stamp.isoformat(),),
+            )
+
+    summary = await store.dashboard_summary(inactive_days=2, window_days=days)
+    assert sum(entry["total"] for entry in summary.hourly) == summary.calls_today == 2
+    assert summary.hourly[0]["total"] == summary.hourly[-1]["total"] == 1
+    assert len(summary.hourly) == (25 if days == 1 else days + 1)

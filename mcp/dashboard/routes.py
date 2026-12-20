@@ -2,7 +2,8 @@
 dashboard/routes.py - Starlette routes for the metrics UI.
 
 Sections:
-  /dashboard/ - users + adoption overview
+  /dashboard/ - project map and task planner
+  /dashboard/insights - users + adoption overview
   /dashboard/tools - tool popularity, latency, rule docs fetched
   /dashboard/searches - search query log + zero-result queries
   /dashboard/activity - recent calls (last 100)
@@ -176,6 +177,60 @@ def build_dashboard_routes(
             window = "24h"
         return window, _WINDOWS[window]
 
+    async def studio_view(request: Request) -> Response:
+        from dashboard import studio
+
+        if "window" in request.query_params and "project" not in request.query_params:
+            return await dashboard_view(request)
+        names = await standards.list_projects() if standards else []
+        name = request.query_params.get("project", names[0] if names else "")
+        if name and name not in names:
+            return _not_found("Project", name)
+        if names and not name:
+            name = names[0]
+        rows = (
+            await standards.list_files(name)
+            if standards and name
+            else await asyncio.to_thread(studio.example_rows)
+        )
+        data = await asyncio.to_thread(studio.catalog, name or studio.SAMPLE, rows)
+        return templates.TemplateResponse(
+            request,
+            "studio.html",
+            _ctx(
+                request,
+                page="studio",
+                projects=names,
+                project=name or studio.SAMPLE,
+                sample=not names,
+                catalog=data,
+            ),
+            headers={"Cache-Control": "no-store"},
+        )
+
+    async def studio_plan(request: Request) -> Response:
+        from dashboard import studio
+
+        form = await request.form()
+        if error := _validate_csrf_or_403(request, form):
+            return error
+        name = str(form.get("project", ""))
+        task = str(form.get("task", "")).strip()
+        selected = str(form.get("workflow", ""))
+        if (not task and not selected) or len(task) > 500:
+            return JSONResponse({"error": "invalid_task"}, status_code=400)
+        names = await standards.list_projects() if standards else []
+        if name in names and standards:
+            rows = await standards.list_files(name)
+        elif not names and not name:
+            rows = await asyncio.to_thread(studio.example_rows)
+        else:
+            return JSONResponse({"error": "unknown_project"}, status_code=404)
+        result = studio.plan(rows, task, selected)
+        if result is None:
+            return JSONResponse({"error": "unknown_workflow"}, status_code=404)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
     async def dashboard_view(request: Request) -> Response:
         import json as _json
 
@@ -192,6 +247,7 @@ def build_dashboard_routes(
                 summary=summary,
                 calls=calls,
                 window=window,
+                projects=await standards.list_projects() if standards else [],
                 hourly_json=_json.dumps(summary.hourly),
                 daily_json=_json.dumps(summary.daily),
                 page="dashboard",
@@ -322,6 +378,7 @@ def build_dashboard_routes(
         base = str(request.base_url).rstrip("/")
         return JSONResponse(
             {
+                "projects": await standards.list_projects() if standards else [],
                 "users": [u.user_name for u in users][:50],
                 "sse_url": f"{base}/sse",
                 "is_admin": is_admin,
@@ -1187,7 +1244,9 @@ def build_dashboard_routes(
     static = Mount("/static", app=StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
     return [
-        Route("/", endpoint=dashboard_view, methods=["GET"]),
+        Route("/", endpoint=studio_view, methods=["GET"]),
+        Route("/insights", endpoint=dashboard_view, methods=["GET"]),
+        Route("/api/studio/plan", endpoint=studio_plan, methods=["POST"]),
         Route("/users", endpoint=users_view, methods=["GET"]),
         Route("/tools", endpoint=tools_view, methods=["GET"]),
         Route("/searches", endpoint=searches_view, methods=["GET"]),

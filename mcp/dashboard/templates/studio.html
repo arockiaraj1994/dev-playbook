@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}{{ project }} · Studio · Dev Playbook{% endblock %}
+{% macro icon(path, size=20) %}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg>
+{% endmacro %}
+{% set shapes = {
+ 'context':'M3 4q4-1 9 2 5-3 9-2v15q-5-1-9 2-5-3-9-2zM12 6v15',
+ 'rules':'M12 2 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5zM8.5 11.5l2.5 2.6 5-5.2',
+ 'languages':'m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+ 'workflows':'M3 3h6v6H3zM15 15h6v6h-6zM9 6h6q3 0 3 3v3m-3-3 3 3 3-3M6 9v6q0 3 3 3h3m-3-3 3 3-3 3',
+ 'patterns':'M3 3h7v7H3zM14 14h7v7h-7zM3 14h7v7H3zm14-12 5 5-5 5-5-5z',
+ 'gates':'M4 3v18M4 4q4-2 8 0t8 0v11q-4 2-8 0t-8 0'
+} %}
+{% set arrow='M4 12h16m-6-6 6 6-6 6' %}
+{% set back='M19 12H4m6-6-6 6 6 6' %}
+{% set file='M6 2h8l5 5v15H5V2zm8 0v6h5M9 13h6m-6 4h5' %}
+{% block head_extra %}<link rel="stylesheet" href="/dashboard/static/standard_detail.css">{% endblock %}
+{% block content %}
+<div class="studio" id="studio" data-project="{{ project }}" data-sample="{{ sample|int }}">
+  <section class="atlas" aria-label="Project workspace">
+    <div class="map-head">
+      <div class="project-switch">
+        <h1>
+        {% if sample %}{{ project }}
+        {% else %}
+          <label>{{ project }} {{ icon('m6 9 6 6 6-6',17) }}
+            <select id="project-choice" aria-label="Switch project">
+            {% for name in projects %}<option {{ 'selected' if name == project }}>{{ name }}</option>{% endfor %}
+            </select>
+          </label>
+        {% endif %}
+        </h1>
+        {% if sample %}<span class="sample-label">Read-only example</span>
+        {% else %}<a class="project-link" href="/dashboard/standards/{{ project|urlencode }}">Open project {{ icon('M6 18 18 6M7 6h11v11',15) }}</a>{% endif %}
+      </div>
+      <div class="mode-choice" role="group" aria-label="Workspace view">
+        <button type="button" data-mode="map" aria-pressed="true">{{ icon('M9 3H3v6h6zM21 3h-6v6h6zM15 15H9v6h6zM6 9v3h12V9m-6 3v3',16) }} Map</button>
+        <button type="button" data-mode="list" aria-pressed="false">{{ icon('M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13',16) }} List</button>
+      </div>
+    </div>
+    <div id="map" class="map-view">
+      <div class="network">
+        <svg class="wires" aria-hidden="true" viewBox="0 0 1000 600" preserveAspectRatio="none">
+          {% for key in catalog.groups %}
+            {% set y=[105,300,495][loop.index0 % 3] %}
+            <g class="branch {{ key }}" {% if loop.index > 3 %}transform="translate(1000 0) scale(-1 1)"{% endif %}>
+              <path vector-effect="non-scaling-stroke" d="{{ 'M500 300H155' if y==300 else 'M500 300H450C345 300 430 '~y~' 306 '~y~'H228' }}"/>
+            </g>
+          {% endfor %}
+        </svg>
+        <button class="core" id="project-summary" type="button" aria-label="{{ catalog.docs|length }} documents, show checks">
+          <img src="/dashboard/static/playbook.svg" alt="">
+          <strong>{{ catalog.docs|length }} documents</strong>
+        </button>
+        {% for key, group in catalog.groups.items() %}
+        <button type="button" class="node {{ key }}" data-group="{{ key }}" aria-pressed="false">
+          <span class="node-art">{{ icon(shapes[key],30) }}</span>
+          <strong>{{ group.label }}</strong>
+          <small>{{ group.paths|length }} file{{ 's' if group.paths|length != 1 }}{% if group.issues %} · <b>{{ group.issues }} to check</b>{% endif %}</small>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+    <div id="list" class="reading" hidden>
+      <label class="studio-filter">{{ icon('M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0zm-2 6 6 6') }}
+        <input type="search" placeholder="Filter by file name or description" aria-label="Filter documents">
+      </label>
+      <div id="all-files"></div>
+    </div>
+    <section id="reading" class="reading" hidden>
+      <button type="button" class="text-action" id="go-back">{{ icon(back,16) }} <span>Back to map</span></button>
+      <div id="document-head"><h2 tabindex="-1"></h2><a class="btn" id="open-document">Open in Standards</a></div>
+      <div id="progress" hidden><progress aria-label="Workflow progress"></progress> <span></span></div>
+      <article class="markdown-body" id="document-body"></article>
+    </section>
+    <div class="map-foot">
+      <button id="show-checks" class="{{ 'needs-review' if catalog.issues }}" type="button">
+        {{ icon('M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0z' ~ ('M12 7v6m0 4h.1' if catalog.issues else 'M7 12l3 3 7-7'),18) }}
+        {% if catalog.issues %}{{ catalog.issues }} document{{ 's' if catalog.issues != 1 }} to check{% else %}Document checks passed{% endif %} {{ icon('m9 6 6 6-6 6',14) }}
+      </button>
+      {% if is_admin %}<a href="/dashboard/standards/new-project">{{ icon('M12 4v16M4 12h16',16) }} New project</a>
+      {% elif not signed_in %}<a href="/login">Sign in to manage projects {{ icon(arrow,16) }}</a>
+      {% else %}<a href="/dashboard/setup">Connect an editor {{ icon(arrow,16) }}</a>{% endif %}
+    </div>
+  </section>
+  <aside id="desk" aria-label="Task and document tools">
+    <div id="desk-tabs">
+      <button type="button" id="planner-tab" aria-pressed="true">{{ icon('m3 21 8-8M5 3l1.5 3.5L10 8l-3.5 1.5L5 13l-1.5-3.5L0 8l3.5-1.5zM16 3l1.8 5.2L23 10l-5.2 1.8L16 17l-1.8-5.2L9 10l5.2-1.8Z',18) }} Task planner</button>
+      <button type="button" id="files-tab" aria-pressed="false">{{ icon(file,17) }} Documents</button>
+    </div>
+    <div class="desk-content" id="planner">
+      <h2>What are you working on?</h2>
+      <p>Find the workflow, rules and checks for your task.</p>
+      <form {% if not catalog.groups.workflows.paths %}hidden{% endif %} id="task-form" method="post" action="/dashboard/api/studio/plan">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="project" value="{{ '' if sample else project }}">
+        <textarea required name="task" maxlength="500" rows="3" aria-label="Describe your task" placeholder="e.g. Fix a crash when saving a payment"></textarea>
+        <div><span id="task-key">Ctrl + Enter</span><button type="submit">Plan task {{ icon(arrow,17) }}</button></div>
+      </form>
+      <div id="plan-message" role="status"></div>
+      <div id="starter">
+        {% if catalog.groups.workflows.paths %}
+        <h3>Start with a workflow</h3>
+        {% for slug, label, shape in [
+          ('bug-fix','Fix a bug','M7 7h10v9a5 5 0 0 1-10 0zM9 7V5a3 3 0 0 1 6 0v2M3 5l4 5m14-5-4 5M3 13h4m10 0h4M3 21l4-5m14 5-4-5m-5-4v9'),
+          ('new-feature','Build a feature','M3 12h18M12 3v18'),
+          ('code-review','Review a pull request','M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 0v8m0 6a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0-6V8q0-3-3-3h-3m3-3-3 3 3 3'),
+          ('refactor','Refactor code','M4 10a8 8 0 0 1 14-3l2 3m0-6v6h-6M20 14a8 8 0 0 1-14 3l-2-3m0 6v-6h6')
+        ] %}
+        {% set path = 'workflows/' ~ slug ~ '.md' %}
+        {% if path in catalog.docs %}
+        <button class="preset" type="button" data-workflow="{{ path }}">{{ icon(shape,18) }} {{ label }} {{ icon('m9 6 6 6-6 6',16) }}</button>
+        {% endif %}
+        {% endfor %}
+        <button type="button" id="choose-workflow" class="text-action">Browse all workflows {{ icon(arrow,16) }}</button>
+        {% else %}
+        <h3>No workflows yet</h3>
+        <p>This project needs a workflow document with trigger phrases before it can match a task.</p>
+        {% if is_admin %}<a class="text-action" href="/dashboard/standards/{{ project|urlencode }}/new">Create a document</a>{% endif %}
+        {% endif %}
+      </div>
+      <section id="result" hidden>
+        <h3 id="match-name"></h3>
+        <p id="why"></p>
+        <div id="sources"></div>
+        <button type="button" id="copy-brief" class="btn">{{ icon('M8 8h13v13H8zM4 16H3V3h13v1',16) }} Copy task brief</button>
+        <button type="button" id="trace-plan" class="text-action">Show on map</button>
+        <button type="button" id="reset-task" class="text-action">Clear</button>
+        <p id="copy-state" role="status"></p>
+      </section>
+      <p class="local-note">{{ icon('M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',16) }} Matching runs on this server using workflow rules.</p>
+    </div>
+    <div class="desk-content" id="group-panel" hidden>
+      <h2 tabindex="-1"></h2>
+      <p></p>
+      <div id="group-files"></div>
+    </div>
+  </aside>
+</div>
+<script id="catalog" type="application/json">{{ catalog|tojson }}</script>
+{% endblock %}
+{% block page_script %}
+<script src="/dashboard/static/vendor/marked.min.js"></script>
+<script src="/dashboard/static/vendor/purify.min.js"></script>
+<script src="/dashboard/static/studio.js"></script>
+{% endblock %}

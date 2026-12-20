@@ -1,124 +1,60 @@
 {% extends "base.html" %}
-{% block title %}Standards - {{ server_label }}{% endblock %}
+{% import "_macros.html" as ui %}
+{% block title %}Standards · {{ server_label }}{% endblock %}
 {% block crumb %}Standards{% endblock %}
-
 {% block content %}
-
 <div class="page-header">
   <div>
     <h1 class="page-title">Standards</h1>
-    <p class="page-sub">Document health checks structure and metadata. It does not run verification scripts or assess code.</p>
+    <p class="page-sub">Browse project rules, workflows and verification guides.</p>
   </div>
-  {% if is_admin %}
-  <div style="display:flex;gap:.5rem;align-self:flex-start">
-    <a href="/dashboard/standards/new-project" class="btn btn-primary">
-      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      New project
-    </a>
-    {% if projects %}
-    <a href="/dashboard/standards/{{ projects[0].project }}/new" class="btn btn-ghost">New doc</a>
+  {% if is_admin and projects %}
+  <a href="/dashboard/standards/new-project" class="btn btn-primary"><span aria-hidden="true">＋</span> New project</a>
+  {% endif %}
+</div>
+{% if request.query_params.get("deleted") %}<p class="callout" role="status">Project deleted.</p>{% endif %}
+{% if not projects %}
+<section class="welcome">
+  <div>
+    <h2>No standards projects yet</h2>
+    {% if is_admin %}
+    <p>Start with your repository name. Select language templates and review the rules before creating any documents.</p>
+    <a href="/dashboard/standards/new-project" class="btn btn-primary">New project</a>
+    {% else %}
+    <p>Ask an admin to add your repository.</p>
+    {% if not signed_in %}<a class="btn btn-primary" href="/login">Sign in</a>{% endif %}
     {% endif %}
   </div>
-  {% endif %}
-</div>
-
-{% if request.query_params.get("deleted") %}
-<div class="callout" style="margin-bottom:16px">
-  <div>Project deleted.</div>
-</div>
-{% endif %}
-
-{% if not projects %}
-<div class="callout">
-  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-  {% if is_admin %}
-  <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
-    <span>No standards projects yet. Start from a language template to get a draft for your project.</span>
-    <a href="/dashboard/standards/new-project" class="btn btn-primary">New project</a>
-  </div>
-  {% else %}
-  <div>No standards projects found. Ask an admin to add one.</div>
-  {% endif %}
-</div>
+  <img src="/dashboard/static/handbook.svg" alt="">
+</section>
 {% else %}
-
-{% set total_files  = projects | sum(attribute="total_files") %}
-{% set red_total    = projects | sum(attribute="counts.red") %}
-{% set amber_total  = projects | sum(attribute="counts.amber") %}
-{% set green_total  = projects | sum(attribute="counts.green") %}
-{% set healthy_pct  = (green_total * 100 // total_files) if total_files else 0 %}
-
-<div class="kpi-grid" style="margin-bottom:24px">
-  <div class="kpi">
-    <div class="kpi-label">Projects</div>
-    <div class="kpi-value">{{ projects|length }}</div>
-    <div class="kpi-foot">in this store</div>
+{% set files = projects|sum(attribute="total_files") %}
+{% set healthy = projects|sum(attribute="counts.green") %}
+<div class="library">
+  <div class="library-head">
+    <h2>Projects <span class="tally">{{ projects|length }}</span></h2>
+    {{ ui.finder('projects') }}
   </div>
-  <div class="kpi">
-    <div class="kpi-label">Indexed files</div>
-    <div class="kpi-value">{{ total_files }}</div>
-    <div class="kpi-foot">across all projects</div>
-  </div>
-  <div class="kpi">
-    <div class="kpi-label">Healthy</div>
-    <div class="kpi-value">{{ healthy_pct }}<span class="kpi-unit">%</span></div>
-    <div class="kpi-foot">{{ green_total }} of {{ total_files }} files pass document checks</div>
-  </div>
-  <div class="kpi">
-    <div class="kpi-label">Need attention</div>
-    <div class="kpi-value">{{ amber_total + red_total }}</div>
-    <div class="kpi-foot">
-      {% if red_total %}<span class="dot-inline indicator-red"></span>{{ red_total }} hard{% endif %}
-      {% if red_total and amber_total %} · {% endif %}
-      {% if amber_total %}<span class="dot-inline indicator-amber"></span>{{ amber_total }} soft{% endif %}
-      {% if not red_total and not amber_total %}all clear{% endif %}
+  {% for p in projects %}
+  <a class="project-row" data-entry="{{ p.project }}" data-health="{{ p.indicator }}" href="/dashboard/standards/{{ p.project }}">
+    <span class="measure-icon">{{ ui.icon('folder') }}</span>
+    <div class="project-copy">
+      <strong>{{ p.project }}</strong>
+      <span>{{ p.total_files }} document{{ '' if p.total_files == 1 else 's' }}
+      {% if p.missing_required %} · {{ p.missing_required|length }} required files missing{% endif %}</span>
     </div>
-  </div>
-</div>
-
-<div class="card">
-  <div class="card-head">
-    <h2 class="card-title">All projects</h2>
-    <span class="card-sub">{{ projects|length }} configured</span>
-  </div>
-  <div class="project-list">
-    {% for p in projects %}
-    {% set total = p.total_files or 1 %}
-    {% set pct_red   = p.counts.red   * 100 // total %}
-    {% set pct_amber = p.counts.amber * 100 // total %}
-    {% set pct_green = 100 - pct_red - pct_amber %}
-    {% set status_label = 'Action needed' if p.indicator == 'red' else ('Needs review' if p.indicator == 'amber' else 'Healthy') %}
-    <a class="project-row project-row-{{ p.indicator }}" href="/dashboard/standards/{{ p.project }}">
-      <div class="project-row-main">
-        <div class="project-row-title">
-          <span class="indicator-dot indicator-{{ p.indicator }}"></span>
-          <span class="project-name">{{ p.project }}</span>
-          <span class="status-pill status-pill-{{ p.indicator }}">{{ status_label }}</span>
-          {% if p.missing_required %}
-          <span class="status-pill status-pill-red">{{ p.missing_required|length }} missing required</span>
-          {% endif %}
-        </div>
-        <div class="project-row-meta">
-          {{ p.total_files }} indexed file{{ '' if p.total_files == 1 else 's' }} ·
-          <strong>{{ p.counts.green }}</strong> green ·
-          <strong>{{ p.counts.amber }}</strong> amber ·
-          <strong>{{ p.counts.red }}</strong> red
-        </div>
-        <div class="health-bar" aria-hidden="true">
-          {% if pct_red %}<span class="health-bar-seg health-bar-red" style="width:{{ pct_red }}%"></span>{% endif %}
-          {% if pct_amber %}<span class="health-bar-seg health-bar-amber" style="width:{{ pct_amber }}%"></span>{% endif %}
-          {% if pct_green %}<span class="health-bar-seg health-bar-green" style="width:{{ pct_green }}%"></span>{% endif %}
-        </div>
+    <div class="project-progress">
+      <span>{{ p.counts.green }} of {{ p.total_files }} passed</span>
+      <div class="health-bar" aria-hidden="true">
+        {% for tone in ['green','amber','red'] %}<i class="indicator-{{ tone }}" style="flex:{{ p.counts[tone] }}"></i>{% endfor %}
       </div>
-      <div class="project-row-aside">
-        <div class="project-row-pct">{{ (p.counts.green * 100 // total) }}%</div>
-        <div class="project-row-pct-label">healthy</div>
-        <svg class="project-row-chev" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-      </div>
-    </a>
-    {% endfor %}
-  </div>
+    </div>
+    {{ ui.health(p.indicator) }}
+    {{ ui.chevron() }}
+  </a>
+  {% endfor %}
+  <p id="no-matches" class="empty" hidden role="status">No matching projects. Try a different name or status.</p>
+  <div class="library-footer">{{ healthy }} of {{ files }} documents pass structure and metadata checks. These checks do not run code or verification scripts.</div>
 </div>
 {% endif %}
-
 {% endblock %}

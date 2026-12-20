@@ -54,8 +54,8 @@
   <tbody>
     {% for c in calls %}
     <tr data-status="{{ c.status }}">
-      <td class="muted mono" style="font-size:12px">{{ c.created_at | since }}</td>
-      <td>{{ user_link(c.user_name) }}</td>
+      <td data-value="{{ c.created_at }}" class="muted mono" style="font-size:12px">{{ c.created_at | since }}</td>
+      <td data-value="{{ c.user_name }}">{{ user_link(c.user_name) }}</td>
       <td class="muted">{{ c.editor_name or " - " }}</td>
       <td><code>{{ c.tool_name }}</code></td>
       <td class="muted truncate">{{ c.args_summary }}</td>
@@ -65,4 +65,36 @@
     {% endfor %}
   </tbody>
 </table>
+{%- endmacro %}
+
+{% macro chevron() -%}
+<svg class="chevron" aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8 5 5 5-5 5"/></svg>
+{%- endmacro %}
+
+{% macro icon(name) -%}
+<svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+{% if name == 'users' %}<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 5q6 3 0 6m2 4q4 1 4 5"/>
+{% elif name == 'book' %}<path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/>
+{% elif name == 'search' %}<circle cx="10" cy="10" r="7"/><path d="m16 16 5 5M8 10h4"/>
+{% elif name == 'file' %}<path d="M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h4"/>
+{% else %}<path d="M3 6v13h18V6H11L9 4H3zM3 9h18"/>
+{% endif %}
+</svg>
+{%- endmacro %}
+
+{% macro health(indicator) -%}
+<span class="badge {{ indicator }}">{{ {'green':'Healthy', 'amber':'Review', 'red':'Action needed'}[indicator] }}</span>
+{%- endmacro %}
+
+{% macro finder(subject) -%}
+<div class="finder">
+  <input type="search" id="library-query" aria-label="Find {{ subject }}" placeholder="Find {{ subject }}…" autocomplete="off">
+  <select id="library-status" aria-label="Filter by document health">
+    <option value="">All statuses</option>
+    <option value="issues">Needs attention</option>
+    <option value="green">Healthy</option>
+    <option value="amber">Review</option>
+    <option value="red">Action needed</option>
+  </select>
+</div>
 {%- endmacro %}

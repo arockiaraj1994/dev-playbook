@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Manage Users - {{ server_label }}{% endblock %}
-{% block crumb %}Manage Users{% endblock %}
+{% block title %}Manage users - {{ server_label }}{% endblock %}
+{% block crumb %}Manage users{% endblock %}
 
 {% block content %}
 
 <div class="page-header">
   <div>
-    <h1 class="page-title">Manage Users</h1>
+    <h1 class="page-title">Manage users</h1>
     <p class="page-sub">Create user accounts and manage access roles</p>
   </div>
 </div>
@@ -28,76 +28,47 @@
 <!-- Create user form -->
 <div class="card" style="margin-bottom:2rem">
   <div class="card-header">
-    <h2 class="section-title">Create User</h2>
+    <h2 class="section-title">Create user</h2>
   </div>
   <form method="post" action="/dashboard/users-admin/create" style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap;padding:1rem 1.25rem">
     <input type="hidden" name="_csrf" value="{{ csrf_token }}">
     <div style="display:flex;flex-direction:column;gap:.375rem">
-      <label style="font-size:.75rem;font-weight:600;color:var(--text-muted,#6b7280);text-transform:uppercase;letter-spacing:.05em">Username</label>
-      <input type="text" name="username" required placeholder="e.g. alice"
+      <label for="username">Username</label>
+      <input type="text" name="username" id="username" required placeholder="e.g. alice"
              style="padding:.5rem .75rem;border:1px solid var(--border,#e5e7eb);border-radius:.5rem;background:var(--surface,#fff);font-size:.875rem;min-width:180px;font-family:inherit">
     </div>
     <div style="display:flex;flex-direction:column;gap:.375rem">
-      <label style="font-size:.75rem;font-weight:600;color:var(--text-muted,#6b7280);text-transform:uppercase;letter-spacing:.05em">Password</label>
-      <input type="password" name="password" required placeholder="••••••••"
+      <label for="password">Password</label>
+      <input type="password" name="password" id="password" required placeholder="••••••••"
              style="padding:.5rem .75rem;border:1px solid var(--border,#e5e7eb);border-radius:.5rem;background:var(--surface,#fff);font-size:.875rem;min-width:180px;font-family:inherit">
     </div>
     <div style="display:flex;flex-direction:column;gap:.375rem">
-      <label style="font-size:.75rem;font-weight:600;color:var(--text-muted,#6b7280);text-transform:uppercase;letter-spacing:.05em">Role</label>
-      <select name="role" style="padding:.5rem .75rem;border:1px solid var(--border,#e5e7eb);border-radius:.5rem;background:var(--surface,#fff);font-size:.875rem;min-width:120px">
+      <label for="role">Role</label>
+      <select name="role" id="role" style="padding:.5rem .75rem;border:1px solid var(--border,#e5e7eb);border-radius:.5rem;background:var(--surface,#fff);font-size:.875rem;min-width:120px">
         <option value="user">User</option>
         <option value="admin">Admin</option>
       </select>
     </div>
-    <button type="submit" style="padding:.5rem 1.25rem;background:var(--accent,var(--violet-500));color:#fff;border:none;border-radius:.5rem;font-size:.875rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:.5rem">
+    <button type="submit" class="btn btn-primary">
       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      Create User
+      Create user
     </button>
   </form>
 </div>
 
 <!-- User list -->
 <div class="section-header" style="margin-bottom:.75rem">
-  <h2 class="section-title">All Users</h2>
+  <h2 class="section-title">All users</h2>
   <span class="muted" style="font-size:.8125rem">{{ auth_users|length }} user{% if auth_users|length != 1 %}s{% endif %}</span>
 </div>
 
-{% if auth_users %}
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.875rem">
-  {% for u in auth_users %}
-  {% set colors = ['#7C3AED','#0ea5e9','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6'] %}
-  {% set color = colors[loop.index0 % colors|length] %}
-  <div class="card" style="padding:0">
-    <div style="padding:1.25rem">
-      <div style="display:flex;align-items:flex-start;gap:1rem">
-        <!-- Avatar -->
-        <div style="width:44px;height:44px;border-radius:12px;background:{{ color }};display:flex;align-items:center;justify-content:center;font-size:1.125rem;font-weight:700;color:#fff;flex-shrink:0;letter-spacing:-.02em">
-          {{ u.username[0].upper() }}
-        </div>
-        <!-- Info -->
-        <div style="flex:1;min-width:0">
-          <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
-            <span style="font-weight:600;font-size:.9375rem;color:var(--text,#111827);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ u.username }}</span>
-            {% if u.role == 'admin' %}
-              <span style="font-size:.6875rem;font-weight:700;padding:.15rem .5rem;border-radius:.25rem;background:var(--violet-50);color:var(--violet-700);letter-spacing:.04em;text-transform:uppercase;border:1px solid var(--violet-100)">Admin</span>
-            {% else %}
-              <span style="font-size:.6875rem;font-weight:600;padding:.15rem .5rem;border-radius:.25rem;background:var(--surface-alt,#f3f4f6);color:var(--text-muted,#6b7280);letter-spacing:.04em;text-transform:uppercase;border:1px solid var(--border,#e5e7eb)">User</span>
-            {% endif %}
-          </div>
-          <div style="font-size:.75rem;color:var(--text-subtle,#9ca3af);margin-top:.3rem">
-            Joined {{ u.created_at | short_dt }}
-          </div>
-        </div>
-      </div>
-    </div>
+<section class="library">
+{% for u in auth_users %}
+  <div class="guide-row">
+    <span class="avatar">{{ u.username[0].upper() }}</span>
+    <div><strong>{{ u.username }}</strong><p>Joined {{ u.created_at | short_dt }}</p></div>
+    <div class="badge {{ 'violet' if u.role == 'admin' else 'grey' }}">{{ u.role|capitalize }}</div>
   </div>
-  {% endfor %}
-</div>
-
-{% else %}
-<div class="empty-state">
-  <p class="muted">No users found.</p>
-</div>
-{% endif %}
-
+{% else %}<p class="empty">No users found.</p>{% endfor %}
+</section>
 {% endblock %}
