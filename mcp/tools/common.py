@@ -87,8 +87,7 @@ def text(body: str) -> list[TextContent]:
 def error(body: str) -> list[TextContent]:
     """An error the model should act on, not a protocol failure.
 
-    Returned as ordinary content so the model reads the steering text; the
-    caller sets ctx.status = "error" so telemetry still counts it as one.
+    The dispatcher turns the caller’s error status into MCP isError and keeps the explanation.
     """
     return text(body)
 
@@ -170,9 +169,9 @@ def match_project_name(names: list[str], wanted: str) -> str | None:
     if wanted in names:
         return wanted
     lowered = wanted.lower()
-    for name in names:
-        if name.lower() == lowered:
-            return name
+    exact_casefold = [name for name in names if name.lower() == lowered]
+    if exact_casefold:
+        return exact_casefold[0] if len(exact_casefold) == 1 else None
     folded = normalize_project_name(wanted)
     if not folded:
         return None
@@ -194,6 +193,12 @@ async def unknown_project(store: StandardsStore, project: str) -> str:
     and leaving the model to guess its next move.
     """
     names = await store.list_projects()
+    if sum(normalize_project_name(n) == normalize_project_name(project) for n in names) > 1:
+        return f"Ambiguous project name '{project}'. Confirm the exact project. Do not create or substitute standards."
+    if not POLICY.scaffold_enabled:
+        return (
+            f"No standards project named '{project}'. Creation is disabled. Ask the administrator."
+        )
     if names:
         available = ", ".join(names)
         return (
@@ -227,7 +232,7 @@ def render_ref(row: FileRow) -> str:
     header = f"# {row.title}"
     if row.description:
         header += f"\n\n{row.description}"
-    location = f"`{row.relative_path}` in project `{row.project}`"
+    location = f"`{row.relative_path}` in project `{row.project}` · revision {row.version}"
     if row.kind == "script":
         return "\n".join([header, "", location, "", "```sh", row.body.rstrip(), "```"])
     return "\n".join([header, "", location, "", "---", "", row.body.strip()])
@@ -254,10 +259,12 @@ def _call(project: str, tool: str, **kwargs: str) -> str:
 def route_call(project: str, relative_path: str) -> str:
     """The literal tool call that returns the document at `relative_path`."""
     path = relative_path
+    if path in {"INDEX.md", "README.md"}:
+        return _call(project, "get_agents", document=path)
     if path in _AGENTS_DOCS:
         return _call(project, "get_agents")
     if path in _GUARDRAILS_DOCS:
-        return _call(project, "get_guardrails")
+        return _call(project, "get_guardrails", document=path)
     if path.startswith("languages/"):
         parts = path.split("/")
         if len(parts) > 2:
@@ -265,10 +272,18 @@ def route_call(project: str, relative_path: str) -> str:
         return _call(project, "get_standards")
     if path.startswith("patterns/"):
         name = path.rsplit("/", 1)[-1].removesuffix(".md")
+        if len(path.split("/")) == 3:
+            return _call(project, "get_patterns", name=name, language=path.split("/")[1])
         return _call(project, "get_patterns", name=name)
     if path.startswith("workflows/"):
         name = path.rsplit("/", 1)[-1].removesuffix(".md")
         return _call(project, "get_workflow", name=name)
+    if path.startswith("gates/scripts/verify-") and path.endswith(".sh"):
+        return _call(
+            project,
+            "get_gates",
+            language=path.removeprefix("gates/scripts/verify-").removesuffix(".sh"),
+        )
     if path.startswith("gates/"):
         return _call(project, "get_gates")
     return _call(project, "find_standards")

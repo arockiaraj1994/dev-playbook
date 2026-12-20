@@ -11,6 +11,8 @@ them to its own transport: status codes for the dashboard, tool errors for MCP.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 
@@ -79,6 +81,19 @@ class ScaffoldResult:
         self.documents = documents
 
     @property
+    def preview_id(self) -> str:
+        """Identify the exact rendered output, including provenance and file modes."""
+        manifest = [
+            self.project,
+            [(p.id, p.template_version, p.language_version) for p in self.packs],
+            [
+                (d.relative_path, d.pack, d.sha256, d.rule_ids, d.is_executable)
+                for d in self.documents
+            ],
+        ]
+        return hashlib.sha256(json.dumps(manifest).encode()).hexdigest()
+
+    @property
     def document_count(self) -> int:
         return len(self.documents)
 
@@ -107,6 +122,8 @@ def get_base() -> Pack:
 def resolve_packs(language_ids: list[str]) -> tuple[Pack, list[Pack]]:
     if not language_ids:
         raise NoLanguageSelected()
+    if len(set(language_ids)) != len(language_ids):
+        raise ScaffoldError("Choose each language once.")
     packs = load_packs()
     selected: list[Pack] = []
     for lang_id in language_ids:
@@ -155,6 +172,9 @@ def resolve_workflows(base: Pack, workflow_ids: set[str] | None) -> set[str]:
     required = {w.id for w in base.workflows if w.required}
     if workflow_ids is None:
         return {w.id for w in base.workflows}
+    unknown = workflow_ids - {w.id for w in base.workflows}
+    if unknown:
+        raise ScaffoldError(f"Unknown workflows: {', '.join(sorted(unknown))}")
     return set(workflow_ids) | required
 
 
@@ -195,7 +215,7 @@ def _placeholder_values(
     base: Pack, languages: list[Pack], project: str, placeholders: dict[str, str] | None
 ) -> dict[str, str]:
     values = {k: v for k, v in (placeholders or {}).items() if v}
-    values.setdefault("project", project)
+    values["project"] = project
     missing = {p for p in required_placeholders(languages) if not values.get(p)}
     if missing:
         raise MissingPlaceholders(missing)
@@ -211,33 +231,17 @@ def preview(
 ) -> list[RenderedDoc]:
     """Render without writing. Used by tests, the wizard's review step, and any
     caller wanting a dry run."""
-    base, languages = resolve_packs(language_ids)
-    values = _placeholder_values(base, languages, project, placeholders)
-    return compose(
-        base,
-        languages,
-        resolve_selection([base, *languages], selected_rule_ids),
-        resolve_workflows(base, workflow_ids),
-        values,
-    )
+    return prepare(language_ids, project, placeholders, selected_rule_ids, workflow_ids).documents
 
 
-async def scaffold_project(
-    store: StandardsStore,
-    *,
+def prepare(
     languages: list[str],
     project: str,
     placeholders: dict[str, str] | None = None,
     selected_rule_ids: set[str] | None = None,
     workflow_ids: set[str] | None = None,
-    actor: str | None = None,
 ) -> ScaffoldResult:
-    """Create `project` from the base pack plus `languages`, writing every document.
-
-    Raises InvalidProjectName, NoLanguageSelected, TemplateNotFound,
-    MissingPlaceholders, InvalidSelection or ProjectExists. Nothing is written
-    unless everything validates - the write itself is a single transaction.
-    """
+    """Validate and render once so the saved bytes match the reviewed manifest."""
     if not is_valid_project_name(project):
         raise InvalidProjectName(project)
 
@@ -255,21 +259,37 @@ async def scaffold_project(
     if leftover:
         raise MissingPlaceholders(leftover)
 
-    packs = [base, *language_list]
-    primary = language_list[0]
+    return ScaffoldResult(project, [base, *language_list], documents)
+
+
+async def save(store: StandardsStore, result: ScaffoldResult, actor: str | None = None) -> None:
+    primary = result.languages[0]
 
     await store.create_project_from_template(
-        project=project,
+        project=result.project,
         template_id=primary.id,
         template_version=primary.template_version,
         language=primary.language,
         language_version=primary.language_version,
-        packs=[{"id": p.id, "kind": p.kind, "version": p.template_version} for p in packs],
-        documents=[_to_row(doc) for doc in documents],
+        packs=[{"id": p.id, "kind": p.kind, "version": p.template_version} for p in result.packs],
+        documents=[_to_row(doc) for doc in result.documents],
         updated_by=actor,
     )
 
-    return ScaffoldResult(project=project, packs=packs, documents=documents)
+
+async def scaffold_project(
+    store: StandardsStore,
+    *,
+    languages: list[str],
+    project: str,
+    placeholders: dict[str, str] | None = None,
+    selected_rule_ids: set[str] | None = None,
+    workflow_ids: set[str] | None = None,
+    actor: str | None = None,
+) -> ScaffoldResult:
+    result = prepare(languages, project, placeholders, selected_rule_ids, workflow_ids)
+    await save(store, result, actor)
+    return result
 
 
 __all__ = [
@@ -284,6 +304,8 @@ __all__ = [
     "get_base",
     "is_valid_project_name",
     "list_languages",
+    "prepare",
+    "save",
     "preview",
     "required_placeholders",
     "resolve_packs",

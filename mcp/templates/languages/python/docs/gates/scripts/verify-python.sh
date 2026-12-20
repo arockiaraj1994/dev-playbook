@@ -11,6 +11,10 @@ echo "=== [2/4] Lint ==="
 uv run ruff check .
 
 echo "=== [3/4] Types ==="
+if [[ ! -d src || ! -d tests ]]; then
+    echo "No src/tests layout. Use the repository's type-check command." >&2
+    exit 2
+fi
 uv run mypy src tests
 
 echo "=== [4/4] Tests ==="

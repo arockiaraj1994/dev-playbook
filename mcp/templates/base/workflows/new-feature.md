@@ -28,10 +28,10 @@ Re-read `guardrails.md`. If requirements are ambiguous, ask before writing code.
    document for the language you are about to touch.
 2. **Read the existing code** in that area. Match what is already there.
 3. **Check `ARCHITECTURE.md`** before creating any file, so it lands in the right module.
-4. **Model the domain first.** Add or extend the domain type before wiring anything to it.
-5. **Add the use case**, then the port it needs, then the adapter that implements the port.
+4. **Find a similar feature.** Follow its architecture and public contracts.
+5. **Implement the smallest change.** Use ports and adapters only if the project uses them.
 6. **Write the test alongside**, not after. It must fail before the change and pass after.
-7. **Wire it up** at the composition root.
+7. **Connect the feature** through the existing entry points.
 8. **Run the gates.**
 9. **Verify manually**: happy path, empty state, and one error case.
 

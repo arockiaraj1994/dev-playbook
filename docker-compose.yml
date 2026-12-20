@@ -1,6 +1,6 @@
 # dev-playbook - MCP rule server + dashboard.
 #
-#   docker compose up -d      # works out of the box (admin/admin)
+#   docker compose up -d --build # works out of the box (admin/admin)
 #   cp .env.example .env      # optional: override MCP_ADMIN_PASSWORD first
 #
 # Dashboard:  http://localhost:${MCP_PORT:-8420}/dashboard/
@@ -13,30 +13,37 @@
 # Override with MCP_PORT in .env.
 #
 # The container binds 0.0.0.0 and defaults to admin/admin, so the published
-# port is loopback-only (below). Set MCP_ADMIN_PASSWORD in .env before exposing
-# it beyond localhost.
+# port is loopback-only. Keep this profile local. See README for shared deployments.
 
 services:
   dev-playbook:
+    # Build this checkout. Use --build after an upgrade to replace stale images.
     build:
-      # Builds from pushed `main` on GitHub, NOT the local working tree:
-      # `docker compose build` clones the (public) repo, so local uncommitted
-      # edits are ignored until pushed. Pin `#main` to a tag/SHA for a
-      # reproducible build, e.g. ...dev-playbook.git#v1.1.0
-      context: https://github.com/arockiaraj1994/dev-playbook.git#main
+      context: .
       dockerfile: Dockerfile
-    image: dev-playbook:1.1.0
+    image: dev-playbook:local
     container_name: dev-playbook
     restart: unless-stopped
 
     ports:
       # Loopback only: the dashboard password is weak by choice, so the
-      # port must not be reachable from the LAN. Use "0.0.0.0:${MCP_PORT}:3000"
-      # only alongside a strong MCP_ADMIN_PASSWORD.
+      # port must not be reachable from the LAN. For shared use, follow README.md.
       - "127.0.0.1:${MCP_PORT:-8420}:3000"
 
     environment:
       MCP_HOST: "0.0.0.0"
+      MCP_LOCAL_CONTAINER: "true"  # only with the loopback port mapping above
+      MCP_AUTH:
+      MCP_AUTH_MODE:
+      MCP_OAUTH_REDIRECT_URIS:
+      FORWARDED_ALLOW_IPS:
+      # Omit unset options so the server can choose read-only OAuth defaults.
+      MCP_SCAFFOLD:
+      MCP_OAUTH_RESOURCE:
+      MCP_OAUTH_ISSUER:
+      MCP_OAUTH_INTROSPECTION_URL:
+      MCP_OAUTH_CLIENT_ID:
+      MCP_OAUTH_CLIENT_SECRET:
       MCP_PORT: "3000"
       MCP_DB_PATH: /data/metrics.db
       MCP_SERVER_LABEL: "${MCP_SERVER_LABEL:-dev-playbook}"

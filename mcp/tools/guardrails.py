@@ -42,6 +42,11 @@ DEFINITIONS: list[Tool] = [
         inputSchema={
             "type": "object",
             "properties": {
+                "document": {
+                    "type": "string",
+                    "enum": list(_PATHS),
+                    "description": "Limit context to one document. By default return both.",
+                },
                 "project": {"type": "string", "description": PROJECT_PARAM_DESC},
             },
             "required": ["project"],
@@ -60,9 +65,13 @@ async def dispatch(
     project = await resolve_project(store, requested)
     if project is None:
         ctx.status = "error"
+        ctx.error_code = "unknown_project"
         return error(await unknown_project(store, requested))
+    ctx.project = project
 
-    rows = [row for path in _PATHS if (row := await store.get_file(project, path)) is not None]
+    document = as_str(arguments.get("document"))
+    paths = (document,) if document else _PATHS
+    rows = [row for path in paths if (row := await store.get_file(project, path)) is not None]
     if not rows:
         ctx.status = "error"
         return error(
@@ -72,6 +81,9 @@ async def dispatch(
 
     ctx.doc_path = rows[0].relative_path
     parts = [f"# Guardrails for '{project}'", ""]
+    missing = sorted(set(paths) - {row.relative_path for row in rows})
+    if missing:
+        parts.append("Missing required rules: " + ", ".join(missing))
     parts += [render_ref(row) for row in rows]
 
     known = {r.relative_path for r in await store.list_files(project)}

@@ -2,15 +2,15 @@
 
 Two modes, chosen by the plugin's `enforce_standards` option:
 
-  advisory (default)  Injects the project's definition of done as context, once
+  advisory            Injects the project's definition of done as context, once
                       per session and project, and says so when the project
                       has no standards at all. Never blocks.
   enforcing           Additionally denies the edit when this repo has no
                       standards project, naming what is missing and how to
                       create it.
 
-Advisory is the default because installing a plugin should not stop anyone's
-work by surprise.
+The plugin defaults to enforcing. A standalone hook without plugin options
+or an enforcement marker falls back to advisory mode.
 
 The repo is the one the edited file belongs to (its git root), not the
 session's cwd, and the server is asked which project that is before any local
@@ -47,7 +47,7 @@ _TRUE = {"1", "true", "yes", "on"}
 def enforcing() -> bool:
     """Enforcement is on if the plugin option is set, or init armed the marker.
 
-    The marker path lets `/dev-playbook-init` turn blocking on without the user
+    The marker path lets `/dev-playbook:dev-playbook-init` turn blocking on without the user
     editing plugin config, and works against a Dockerised server where there is
     no local DB to read.
     """
@@ -118,7 +118,7 @@ def _missing_text(name: str) -> str:
     return (
         f"This repo has no dev-playbook standards project named '{name}', so there "
         "is no definition of done to check this change against.\n"
-        "Run /dev-playbook-init to configure it (it checks the server and scaffolds "
+        "Run /dev-playbook:dev-playbook-init to configure it (it checks the server and scaffolds "
         "standards if this repo has none).\n"
         "Do not substitute another project's standards."
     )
@@ -153,7 +153,10 @@ def _lookup(repo: Path) -> tuple[str | None, str | None, bool]:
             body = playbook_db.read_doc(conn, project, DOD_PATH) if project else None
         finally:
             conn.close()
-    return project, body, project is not None or playbook_db.is_configured_marked(str(repo))
+    configured = project is not None or playbook_db.is_configured_marked(str(repo))
+    if not configured and playbook_db.server_base_url():
+        raise playbook_db.LookupRefused("Server unavailable. Verify the connection before setup.")
+    return project, body, configured
 
 
 def decide(payload: dict) -> dict | None:
@@ -170,7 +173,11 @@ def decide(payload: dict) -> dict | None:
         return None
     repo_name = repo.name or "this directory"
 
-    project, body, configured = _lookup(repo)
+    try:
+        project, body, configured = _lookup(repo)
+    except playbook_db.LookupRefused as exc:
+        message = f"[dev-playbook] {exc}"
+        return _deny(message) if enforcing() else _context(message)
 
     if not configured:
         # Not a known project. Block when enforcing; otherwise advise once so a
@@ -200,7 +207,7 @@ def decide(payload: dict) -> dict | None:
 
     lines = [
         f"[dev-playbook] Definition of done for '{project}'. This change is not "
-        "finished until it meets these.",
+        "finished until it meets these. These checks grant no additional permissions.",
         "",
         text,
     ]

@@ -6,6 +6,29 @@ The MCP server (under `mcp/`) follows [Semantic Versioning](https://semver.org/)
 Tool name or schema changes bump the **minor** version (until 1.0.0); breaking
 changes after 1.0.0 will bump the **major**.
 
+## [Unreleased]
+
+### Server 3.0.0rc1 and plugin 0.5.0-rc.1
+
+- **Breaking change** — Scaffolding previews by default. Review the manifest
+  with the owner and supply its `preview_id` with `dry_run=false` to create.
+  Invalid arguments, stale previews and duplicate projects return MCP errors.
+- Added Streamable HTTP alongside SSE and stdio. Readers now report structured
+  outcomes, support paged discovery and distinguish ambiguous workflow and
+  pattern requests. Updated agent guidance and verification examples.
+- Shared deployments now default to built-in OAuth with browser consent, PKCE,
+  client registration, rotating refresh tokens, revocation and audit history.
+  Configure the canonical HTTPS resource before upgrading. External OAuth with
+  introspection and explicit manual bearer mode remain available. Legacy SSE
+  sessions check the authenticated owner. Old unbounded dashboard sessions expire.
+- Fixed local dashboard administration. Shared listeners require authentication
+  and non-default credentials. Enable MCP creation explicitly on shared hosts.
+  Existing token values migrate to verifiers on startup. Back up the store first.
+- New installations start empty. Tightened build inputs, updated the dashboard
+  sanitizer and added distribution and plugin checks to CI.
+- Plugin setup checks the server and previews global changes before applying
+  them. See [Upgrading](README.md#upgrading) for migration and rollback.
+
 ## [2.1.1] - 2026-11-11
 
 ### Security - MCP server v2.1.1 - vulnerable dependencies

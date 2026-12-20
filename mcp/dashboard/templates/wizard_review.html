@@ -74,6 +74,12 @@
     </table>
   </div>
 
+  {% for doc in documents if doc.relative_path.startswith('gates/scripts/') %}
+    <details class="card" style="margin-bottom:1rem;padding:1rem">
+      <summary>Review {{ doc.relative_path }}</summary>
+      <pre style="overflow:auto">{{ doc.content }}</pre>
+    </details>
+  {% endfor %}
   <div class="wizard-nav">
     <button type="submit" class="btn btn-primary">Create {{ state.project }}</button>
     <button type="submit" class="btn btn-ghost"

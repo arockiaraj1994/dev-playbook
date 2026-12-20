@@ -154,7 +154,7 @@ class DashboardSession:
         """Constant-time comparison. Returns False if either value is absent."""
         if not cookie_val or not form_val:
             return False
-        return secrets.compare_digest(cookie_val, form_val)
+        return secrets.compare_digest(cookie_val.encode(), form_val.encode())
 
     def refresh_cookie_header(
         self,

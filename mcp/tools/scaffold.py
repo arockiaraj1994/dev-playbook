@@ -9,6 +9,7 @@ produced by each.
 
 from __future__ import annotations
 
+import json
 import logging
 
 from mcp.types import TextContent, Tool
@@ -20,12 +21,12 @@ from templates_store import RenderedDoc
 from tools.common import (
     POLICY,
     WRITE_ADDITIVE,
-    as_bool,
     as_str,
     as_str_list,
     as_str_map,
     as_str_set,
     error,
+    normalize_project_name,
     text,
 )
 
@@ -44,7 +45,7 @@ DEFINITIONS: list[Tool] = [
             "packs. Call playbook_list_templates first for valid language ids and "
             "the placeholders a pack needs.\n\n"
             "Run dry_run=true first, show the user the manifest, and write "
-            "(dry_run=false) only once they agree.\n\n"
+            "(dry_run=false with the returned preview_id) only once they agree.\n\n"
             "Example: a Java service in package com.acme.billing - "
             'playbook_scaffold_standards(project="billing", languages=["java"], '
             'placeholders={"package": "com.acme.billing"}, dry_run=true).\n\n'
@@ -55,6 +56,7 @@ DEFINITIONS: list[Tool] = [
         annotations=WRITE_ADDITIVE,
         inputSchema={
             "type": "object",
+            "additionalProperties": False,
             "properties": {
                 "project": {
                     "type": "string",
@@ -98,9 +100,13 @@ DEFINITIONS: list[Tool] = [
                         "are included regardless."
                     ),
                 },
+                "preview_id": {
+                    "type": "string",
+                    "description": "For a write, supply the exact ID of the preview the user approved.",
+                },
                 "dry_run": {
                     "type": "boolean",
-                    "default": False,
+                    "default": True,
                     "description": (
                         "True renders the documents and returns a manifest without "
                         "writing anything. Do this first."
@@ -220,26 +226,33 @@ def _manifest(docs: list[RenderedDoc]) -> list[str]:
     lines = ["| document | rules | from | size |", "| --- | --- | --- | --- |"]
     for doc in sorted(docs, key=lambda d: d.relative_path):
         lines.append(
-            f"| `{doc.relative_path}` | {len(doc.rule_ids)} | {doc.pack} | {len(doc.content)} B |"
+            f"| `{doc.relative_path}` | {len(doc.rule_ids)} | {doc.pack} | {len(doc.content.encode())} B |"
         )
     return lines
 
 
-def _preview_body(project: str, languages: list[str], docs: list[RenderedDoc]) -> str:
+def _preview_body(result: scaffold_service.ScaffoldResult, placeholders: dict[str, str]) -> str:
+    project, docs = result.project, result.documents
+    versions = ", ".join(f"{p.id} {p.template_version}" for p in result.packs)
+    scripts = [d for d in docs if d.relative_path.startswith("gates/scripts/")]
     total_rules = sum(len(d.rule_ids) for d in docs)
     return "\n".join(
         [
             f"# Preview - standards for '{project}'",
             "",
             f"**Nothing was written.** {len(docs)} documents, {total_rules} rules, "
-            f"from base + {', '.join(languages)}.",
+            f"from {versions}.",
+            f"Placeholders: {json.dumps(placeholders, sort_keys=True)}",
+            f"Preview ID: {result.preview_id}",
+            "Creates documents in the standards database only. Review commands before use.",
             "",
             *_manifest(docs),
+            *(f"\n### {d.relative_path}\n\n```sh\n{d.content.rstrip()}\n```" for d in scripts),
             "",
             "## Next Calls",
             "",
             "- Show this manifest to the user. If they agree, call the same tool "
-            "again with `dry_run=false`.",
+            "again with `dry_run=false` and this `preview_id`.",
         ]
     )
 
@@ -279,7 +292,11 @@ async def dispatch(
 
     project = as_str(arguments.get("project"))
     languages = as_str_list(arguments.get("languages"))
-    dry_run = as_bool(arguments.get("dry_run"), False)
+    dry_run = arguments.get("dry_run", True)
+    unknown = arguments.keys() - DEFINITIONS[0].inputSchema["properties"].keys()
+    if unknown or not isinstance(dry_run, bool):
+        ctx.status = "error"
+        return error("Check argument names and supply dry_run as a boolean. Nothing was written.")
     ctx.doc_path = project
 
     refusal = _authorize()
@@ -293,25 +310,31 @@ async def dispatch(
         "workflow_ids": as_str_set(arguments.get("workflow_ids")),
     }
 
-    if dry_run:
-        try:
-            docs = scaffold_service.preview(languages, project, **kwargs)
-        except scaffold_service.ScaffoldError as exc:
-            ctx.status = "error"
-            return error(_explain(exc, project))
-        return text(_preview_body(project, languages, docs))
-
-    principal = principal_var.get()
     try:
-        result = await scaffold_service.scaffold_project(
-            store,
-            languages=languages,
-            project=project,
-            actor=principal.user_name if principal else None,
-            **kwargs,
-        )
+        result = scaffold_service.prepare(languages, project, **kwargs)
+        names = await store.list_projects()
+        if project in names:
+            raise ProjectExists(project)
+        if any(normalize_project_name(n) == normalize_project_name(project) for n in names):
+            ctx.status = "error"
+            ctx.error_code = "project_collision"
+            return error(
+                "The name overlaps an existing project. Check the repository mapping before creating another."
+            )
+        if dry_run:
+            ctx.preview_id = result.preview_id
+            return text(_preview_body(result, kwargs["placeholders"]))
+        if arguments.get("preview_id") != result.preview_id:
+            ctx.status = "error"
+            ctx.error_code = "preview_required"
+            return error(
+                "Missing or stale preview_id. Preview again and ask for approval before writing."
+            )
+        principal = principal_var.get()
+        await scaffold_service.save(store, result, principal.user_name if principal else None)
     except (scaffold_service.ScaffoldError, ProjectExists) as exc:
         ctx.status = "error"
+        ctx.error_code = "project_exists" if isinstance(exc, ProjectExists) else "invalid_manifest"
         return error(_explain(exc, project))
 
     logger.info("scaffolded project=%s docs=%d", project, result.document_count)

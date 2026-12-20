@@ -54,6 +54,8 @@ def _candidate_db_paths() -> list[Path]:
     if root:
         out.append(Path(root).expanduser() / ".." / ".." / "mcp" / "data" / "metrics.db")
 
+    xdg = os.getenv("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+    out.append(Path(xdg).expanduser() / "dev-playbook" / "metrics.db")
     return out
 
 
@@ -104,9 +106,9 @@ def match_name(names: list[str], wanted: str) -> str | None:
     if wanted in names:
         return wanted
     lowered = wanted.lower()
-    for candidate in names:
-        if candidate.lower() == lowered:
-            return candidate
+    case_matches = [candidate for candidate in names if candidate.lower() == lowered]
+    if case_matches:
+        return case_matches[0] if len(case_matches) == 1 else None
     folded = _fold(wanted)
     matches = [n for n in names if folded and _fold(n) == folded]
     return matches[0] if len(matches) == 1 else None
@@ -252,6 +254,15 @@ def server_base_url() -> str | None:
     return url.removesuffix("/sse")
 
 
+class LookupRefused(Exception):
+    """The configured endpoint cannot be trusted to answer this lookup."""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 def server_lookup(name: str) -> dict | None:
     """The server's answer for a repo name, or None if it could not be asked.
 
@@ -260,22 +271,42 @@ def server_lookup(name: str) -> dict | None:
     base = server_base_url()
     if base is None or not name:
         return None
-    if not base.startswith(("http://", "https://")):
-        return None
+    parsed = urllib.parse.urlsplit(base)
+    if (
+        not parsed.hostname
+        or parsed.username is not None
+        or parsed.query
+        or parsed.fragment
+        or (
+            parsed.scheme != "https"
+            and not (
+                parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+            )
+        )
+    ):
+        raise LookupRefused("Check the server URL. Remote connections require HTTPS.")
     url = f"{base}/api/projects/{urllib.parse.quote(name, safe='')}"
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
     token = os.environ.get(PLUGIN_TOKEN_ENV, "").strip()
     if token:
         request.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(request, timeout=SERVER_TIMEOUT_S) as response:  # noqa: S310 - scheme checked above
+        opener = urllib.request.build_opener(_NoRedirect)
+        with opener.open(request, timeout=SERVER_TIMEOUT_S) as response:
             data = json.loads(response.read().decode("utf-8"))
-    except (OSError, ValueError, urllib.error.URLError):
+    except urllib.error.HTTPError as exc:
+        raise LookupRefused(
+            f"Standards lookup returned HTTP {exc.code}. Check the server URL and token. "
+            "Do not create a replacement project."
+        ) from exc
+    except (OSError, ValueError):
         return None
     if not isinstance(data, dict) or not isinstance(data.get("exists"), bool):
         return None
     if data["exists"] and not isinstance(data.get("project"), str):
         return None
+    if data["exists"] and not match_name([data["project"]], name):
+        raise LookupRefused("Unexpected project in server response. Confirm the target repository.")
     for key in ("guardrails", "definition_of_done"):
         if not isinstance(data.get(key), (str, type(None))):
             data[key] = None

@@ -20,6 +20,7 @@ CSRF: All state-changing POST handlers validate the double-submit cookie.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -36,6 +37,7 @@ from standards_store import VersionConflict
 
 if TYPE_CHECKING:
     from auth import AuthStore
+    from oauth_store import Grants
     from session import DashboardSession
     from standards_store import StandardsStore
 
@@ -115,6 +117,8 @@ def build_dashboard_routes(
     dashboard_session: DashboardSession | None = None,
     auth_enabled: bool = False,
     standards: StandardsStore | None = None,
+    oauth_resource: str | None = None,
+    grants: Grants | None = None,
 ) -> list[BaseRoute]:
     templates = _build_templates()
 
@@ -149,9 +153,12 @@ def build_dashboard_routes(
         return {
             "request": request,
             "principal": principal,
+            "signed_in": bool(request.scope.get("state", {}).get("_session_token")),
             "is_admin": is_admin,
             "inactive_days": inactive_days,
             "server_label": server_label,
+            "oauth_resource": oauth_resource,
+            "builtin": grants is not None,
             "csrf_token": csrf_token,
             **extra,
         }
@@ -287,26 +294,14 @@ def build_dashboard_routes(
     async def setup_view(request: Request) -> Response:
         base = str(request.base_url).rstrip("/")
         sse_url = f"{base}/sse"
-        auth_token: str | None = None
         last_call: str | None = None
         principal = scope_principal(request.scope)
-        if (
-            auth_enabled
-            and auth_store is not None
-            and principal is not None
-            and principal.user_id != "public"
-        ):
-            all_tokens = await auth_store.list_tokens(principal.user_id)
-            active = [t for t in all_tokens if t["active"]]
-            if active:
-                auth_token = active[0]["token"]
         if principal is not None and principal.user_id != "public":
             detail = await store.get_user(
                 user_name=principal.user_name, inactive_days=inactive_days
             )
             if detail is not None:
                 last_call = detail.last_seen
-        token_generated = bool(request.query_params.get("token_generated"))
         return templates.TemplateResponse(
             request,
             "setup.html",
@@ -315,9 +310,7 @@ def build_dashboard_routes(
                 sse_url=sse_url,
                 page="setup",
                 auth_enabled=auth_enabled,
-                auth_token=auth_token,
                 last_call=last_call,
-                token_generated=token_generated,
             ),
         )
 
@@ -349,15 +342,21 @@ def build_dashboard_routes(
 
     # -- MCP token management (all authenticated users) ----------------------
 
-    async def tokens_view(request: Request) -> Response:
+    async def tokens_view(request: Request, issued: str | None = None) -> Response:
         principal = scope_principal(request.scope)
         tokens: list[dict] = []
         error: str | None = None
         success: str | None = None
-        if auth_store is not None and principal is not None and principal.user_id != "public":
+        connections, history = [], []
+        if grants and principal:
+            connections, history = await asyncio.to_thread(grants.dashboard, principal.user_id)
+        elif (
+            not oauth_resource
+            and auth_store is not None
+            and principal is not None
+            and principal.user_id != "public"
+        ):
             tokens = await auth_store.list_tokens(principal.user_id)
-        if request.query_params.get("generated"):
-            success = "Token generated successfully."
         if request.query_params.get("revoked"):
             success = "Token revoked."
         if request.query_params.get("error"):
@@ -365,10 +364,22 @@ def build_dashboard_routes(
         return templates.TemplateResponse(
             request,
             "tokens.html",
-            _ctx(request, tokens=tokens, error=error, success=success, page="tokens"),
+            _ctx(
+                request,
+                tokens=tokens,
+                connections=connections,
+                history=history,
+                issued=issued,
+                error=error,
+                success=success,
+                page="tokens",
+            ),
+            headers={"Cache-Control": "no-store"},
         )
 
     async def tokens_generate(request: Request) -> Response:
+        if oauth_resource:
+            return _forbidden(request)
         principal = scope_principal(request.scope)
         if auth_store is None or principal is None or principal.user_id == "public":
             return RedirectResponse("/dashboard/tokens?error=1", status_code=303)
@@ -376,18 +387,16 @@ def build_dashboard_routes(
         csrf_err = _validate_csrf_or_403(request, form)
         if csrf_err:
             return csrf_err
-        raw_days = str(form.get("expires_in_days", "")).strip()
-        expires_in_days: int | None = None
-        if raw_days and raw_days != "0":
-            try:
-                expires_in_days = int(raw_days)
-            except ValueError:
-                return RedirectResponse("/dashboard/tokens?error=1", status_code=303)
-        await auth_store.create_token(principal.user_id, expires_in_days, token_type="mcp")
-        next_path = str(form.get("next", "")).strip()
-        if next_path == "/dashboard/setup":
-            return RedirectResponse("/dashboard/setup?token_generated=1", status_code=303)
-        return RedirectResponse("/dashboard/tokens?generated=1", status_code=303)
+        if not request.scope["state"].get("_session_token"):
+            return RedirectResponse("/login?next=/dashboard/tokens", status_code=303)
+        try:
+            days = int(str(form.get("expires_in_days", "30")))
+        except ValueError:
+            days = 0
+        if not 1 <= days <= 365:
+            return RedirectResponse("/dashboard/tokens?error=1", status_code=303)
+        issued = await auth_store.create_token(principal.user_id, days, token_type="mcp")
+        return await tokens_view(request, issued["token"])
 
     async def tokens_revoke(request: Request) -> Response:
         principal = scope_principal(request.scope)
@@ -397,13 +406,11 @@ def build_dashboard_routes(
         csrf_err = _validate_csrf_or_403(request, form)
         if csrf_err:
             return csrf_err
-        token = str(form.get("token", "")).strip()
-        if token:
-            is_admin = getattr(principal, "role", "user") == "admin"
-            user_tokens = await auth_store.list_tokens(principal.user_id)
-            owned = {t["token"] for t in user_tokens}
-            if is_admin or token in owned:
-                await auth_store.revoke_token(token)
+        token_id = str(form.get("token_id", ""))
+        if grants and token_id:
+            await asyncio.to_thread(grants.disconnect, principal.user_id, token_id)
+        elif token_id and not oauth_resource:
+            await auth_store.revoke_owned_token(principal.user_id, token_id)
         return RedirectResponse("/dashboard/tokens?revoked=1", status_code=303)
 
     # -- Admin: user management (admin only) ---------------------------------

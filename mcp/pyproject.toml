@@ -1,7 +1,7 @@
 [project]
 name = "dev-playbook"
-version = "2.1.1"
-description = "MCP server skeleton - SSE transport, local auth, usage dashboard"
+version = "3.0.0rc1"
+description = "Project standards, workflows and verification guidance over MCP"
 requires-python = ">=3.12"
 dependencies = [
     "mcp[cli]>=1.28.1,<2",
@@ -20,8 +20,23 @@ dev-playbook = "server:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build]
+# An install or a local run may leave private SQLite files next to the sources.
+include = [
+    "/*.py", "/config.toml", "/tools/*.py", "/dashboard/*.py",
+    "/dashboard/static/**", "/dashboard/templates/**", "/templates/**",
+]
+exclude = ["**/*.db*", "**/*.sqlite*", "**/.env*", "**/__pycache__/**"]
+
 [tool.hatch.build.targets.wheel]
-packages = ["."]
+bypass-selection = true
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/*.py", "/config.toml", "/tools/*.py", "/dashboard/*.py",
+    "/dashboard/static/**", "/dashboard/templates/**", "/templates/**",
+    "/pyproject.toml", "/uv.lock",
+]
 
 [dependency-groups]
 dev = [

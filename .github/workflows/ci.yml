@@ -9,57 +9,62 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install uv
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
       - name: Set up Python
         run: uv python install 3.12
       - name: Install MCP server deps
         working-directory: mcp
-        run: uv sync
+        run: uv sync --locked
       - name: Ruff check
         working-directory: mcp
-        run: uv run ruff check . ../plugins ../scripts
+        run: uv run --locked ruff check . ../plugins ../scripts
       - name: Ruff format check
         working-directory: mcp
-        run: uv run ruff format --check . ../plugins ../scripts
+        run: uv run --locked ruff format --check . ../plugins ../scripts
 
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install uv
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
       - name: Set up Python
         run: uv python install 3.12
       - name: Install MCP server deps
         working-directory: mcp
-        run: uv sync
+        run: uv sync --locked
       - name: Run pytest
         working-directory: mcp
-        run: uv run pytest -v
+        run: uv run --locked pytest -v
+
+      - name: Check source and wheel contents
+        run: python3 scripts/check_distribution.py
+      - name: Check dashboard assets and upstream versions
+        run: |
+          sha256sum -c scripts/dashboard-assets/checksums.txt
+          npm audit --prefix scripts/dashboard-assets --audit-level=moderate
+      - name: Check Docker configuration and build
+        run: |
+          docker compose config --quiet
+          docker compose --profile postgres config --quiet
+          docker build -t dev-playbook:ci .
 
   plugin:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       # The floor: this runs on every machine, with no CLI to install and
       # nothing to go stale. A manifest that fails here is broken outright.
       - name: Validate manifests, layout and hook scripts (stdlib)
         run: python3 scripts/validate_plugin.py
-      # The ceiling: the real validator, when it is installable. Allowed to be
-      # skipped rather than to fail the build on a CLI availability problem -
-      # the check above already covers the shape.
-      - name: Validate manifests (claude CLI)
-        continue-on-error: true
+      - name: Validate manifests with the pinned Claude CLI
         run: |
-          if ! command -v claude >/dev/null 2>&1; then
-            npm install -g @anthropic-ai/claude-code || exit 0
-          fi
-          command -v claude >/dev/null 2>&1 || exit 0
+          npm install -g @anthropic-ai/claude-code@2.1.353
           claude plugin validate ./plugins/dev-playbook
           claude plugin validate .

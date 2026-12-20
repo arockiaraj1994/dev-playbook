@@ -32,8 +32,9 @@ _WORD = re.compile(r"[a-z0-9]+")
 _TRIGGERS = re.compile(r"^triggers:\s*\[(.*?)\]\s*$", re.MULTILINE | re.DOTALL)
 
 
-def _tokens(value: str) -> set[str]:
-    return set(_WORD.findall(value.lower()))
+def _phrase(value: str) -> str:
+    # Match whole words and allow "upgrade a dependency" for "upgrade dependency".
+    return " ".join(w for w in _WORD.findall(value.lower()) if w not in {"a", "an", "the"})
 
 
 def _triggers(row: FileRow) -> list[str]:
@@ -52,28 +53,59 @@ def _workflow_name(relative_path: str) -> str:
     return relative_path.rsplit("/", 1)[-1].removesuffix(".md")
 
 
+def _choose(rows: list[FileRow], intent: str) -> tuple[FileRow | None, str]:
+    """Match declared phrases. Never pick an operational workflow from a weak cue."""
+    phrase = _phrase(intent)
+    words = set(phrase.split())
+    matches: dict[str, tuple[FileRow, str]] = {}
+    workflows = {_workflow_name(r.relative_path): r for r in _workflow_rows(rows)}
+    for name, row in workflows.items():
+        for trigger in sorted(_triggers(row), key=len, reverse=True):
+            value = _phrase(trigger)
+            if value and f" {value} " in f" {phrase} ":
+                matches[name] = row, trigger
+                break
+
+    if "code-review" in matches and ("review" in words or len(matches) == 1):
+        return matches["code-review"]
+    if (
+        words & {"avoid", "never", "without", "not"} or "don t" in phrase
+    ) and "not working" not in phrase:
+        return None, ""
+    if words & {"release", "publish", "hotfix", "incident", "outage"} and words & {
+        "audit",
+        "readiness",
+        "assess",
+        "assessment",
+        "plan",
+        "evaluate",
+        "explain",
+        "notes",
+    }:
+        return None, ""
+    if len(matches) == 1:
+        return next(iter(matches.values()))
+    if matches:
+        return None, ""
+    # Conservative fallback for older packs without verb triggers.
+    if words & {"typo", "typos", "spelling", "documentation", "docs"}:
+        return None, ""
+    first = phrase.removeprefix("please ").split(" ", 1)[0]
+    fallback = {
+        "fix": "bug-fix",
+        "add": "new-feature",
+        "implement": "new-feature",
+        "build": "new-feature",
+        "create": "new-feature",
+    }
+    choices = {fallback[w] for w in words if w in fallback}
+    if first in fallback and len(choices) == 1 and len(words) > 1:
+        return workflows.get(fallback[first]), first
+    return None, ""
+
+
 def match_workflow(rows: list[FileRow], intent: str) -> FileRow | None:
-    """Pick the workflow whose triggers best fit the intent.
-
-    A whole trigger phrase appearing in the intent is decisive; otherwise
-    overlapping words decide, with the title as a weak tiebreak.
-    """
-    lowered = intent.lower()
-    words = _tokens(intent)
-    best: tuple[float, str, FileRow] | None = None
-
-    for row in _workflow_rows(rows):
-        score = 0.0
-        for trigger in _triggers(row):
-            if trigger and trigger.lower() in lowered:
-                score += 10.0 + len(trigger)
-            else:
-                score += 2.0 * len(words & _tokens(trigger))
-        score += 1.0 * len(words & _tokens(row.title))
-        if score > 0 and (best is None or score > best[0]):
-            best = (score, row.relative_path, row)
-
-    return best[2] if best else None
+    return _choose(rows, intent)[0]
 
 
 DEFINITIONS: list[Tool] = [
@@ -128,13 +160,19 @@ async def dispatch(
     project = await resolve_project(store, requested)
     if project is None:
         ctx.status = "error"
+        ctx.error_code = "unknown_project"
         return error(await unknown_project(store, requested))
+    ctx.project = project
 
     workflows = _workflow_rows(await store.list_files(project))
     if not workflows:
         ctx.status = "error"
         return error(f"Project '{project}' has no workflows.")
 
+    if wanted and intent:
+        ctx.status = "error"
+        ctx.error_code = "conflicting_selection"
+        return error("Supply either name or intent. Omit both to list workflows.")
     if wanted:
         matched = next(
             (r for r in workflows if _workflow_name(r.relative_path).lower() == wanted), None
@@ -150,7 +188,7 @@ async def dispatch(
 
     if intent:
         ctx.query = intent
-        matched = match_workflow(workflows, intent)
+        matched, trigger = _choose(workflows, intent)
         if matched is None:
             names = ", ".join(sorted(_workflow_name(r.relative_path) for r in workflows))
             ctx.status = "error"
@@ -159,7 +197,11 @@ async def dispatch(
                 f"{names}. Pick the closest with playbook_get_workflow(name=...)."
             )
         ctx.doc_path = matched.relative_path
-        parts = [f"# Workflow for '{intent}' in '{project}'", "", render_ref(matched)]
+        parts = [
+            f"# Workflow for '{project}'",
+            f"Matched: {trigger}. Confirm scope before taking action.",
+            render_ref(matched),
+        ]
         return text("\n\n".join(parts).rstrip() + "\n")
 
     lines = [f"# Workflows in '{project}'", "", f"{len(workflows)} workflows.", ""]

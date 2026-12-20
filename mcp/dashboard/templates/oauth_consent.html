@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Authorize access · Dev Playbook</title>
+  <link rel="stylesheet" href="/dashboard/static/style.css">
+  <link rel="stylesheet" href="/dashboard/static/consent.css">
+</head>
+<body>
+  <main class="consent">
+    <header>Dev Playbook</header>
+    <h1>Allow access to your standards?</h1>
+    <p>Signed in as <strong>{{ account }}</strong></p>
+    <dl>
+      <dt>Client name supplied by the app</dt><dd>{{ client.name }}</dd>
+      <dt>Client ID</dt><dd>{{ client.id }}</dd>
+      <dt>Return address</dt><dd>{{ redirect }}</dd>
+      <dt>Server</dt><dd>{{ resource }}</dd>
+    </dl>
+    <h2>Requested access</h2>
+    <ul>
+      <li>Read standards and workflows for every project on this server.</li>
+      {% if create %}<li>Preview and create new projects with approved standards.</li>{% endif %}
+      {% if client.refresh %}<li>Stay connected for up to 30 days. Revoke access under Tokens.</li>
+      {% else %}<li>Stay connected for 15 minutes.</li>{% endif %}
+    </ul>
+    <p>Approve only if you started this request and recognize the return address. Client names are unverified.</p>
+    <form method="post" action="/consent">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <input type="hidden" name="ticket" value="{{ ticket }}">
+      <button class="btn btn-ghost" name="decision" value="deny">Deny</button>
+      <button class="btn btn-primary" name="decision" value="approve">Allow access</button>
+    </form>
+  </main>
+</body>
+</html>

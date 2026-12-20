@@ -34,7 +34,12 @@ def _safe_next(next_url: str | None) -> str:
     if not next_url:
         return "/dashboard/"
     # Only allow relative paths starting with / but not //
-    if not next_url.startswith("/") or next_url.startswith("//"):
+    if (
+        not next_url.startswith(("/dashboard/", "/authorize?"))
+        or "\\" in next_url
+        or not next_url.isascii()
+        or not next_url.isprintable()
+    ):
         return "/dashboard/"
     return next_url
 
@@ -69,7 +74,7 @@ def build_auth_routes(
         if existing:
             principal = await auth_store.resolve_token(existing, token_type="session")
             if principal is not None:
-                return _redirect("/dashboard/")
+                return _redirect(_safe_next(request.query_params.get("next")))
 
         next_url = request.query_params.get("next", "")
         error = request.query_params.get("error", "")
@@ -116,11 +121,8 @@ def build_auth_routes(
                 csrf_token=_csrf_for_template(request),
             )
 
-        # Session tokens have no DB-level expiry; the idle window is managed
-        # entirely by the sliding Max-Age on the cookie. Use the same sliding
-        # window from the start so the cookie's lifetime is consistent across
-        # the very first response and every subsequent one.
-        token_data = await auth_store.create_token(user["id"], None, token_type="session")
+        # The cookie slides for one hour, with an absolute server-side cap of one day.
+        token_data = await auth_store.create_token(user["id"], 1, token_type="session")
         secure = _is_secure(request)
         next_url = _safe_next(str(form.get("next", "")))
 
@@ -189,5 +191,11 @@ def _render_login(
                 "csrf_token": csrf_token,
             }
         ),
+        headers={
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "strict-origin",
+            "X-Frame-Options": "DENY",
+            "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        },
         status_code=status_code,
     )

@@ -53,6 +53,11 @@ def _verify_password(password: str, stored: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _token_key(token: str) -> str:
+    """Only the randomly generated bearer value can authenticate."""
+    return "sha256:" + hashlib.sha256(token.encode()).hexdigest()
+
+
 class AuthStore:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -91,6 +96,18 @@ class AuthStore:
             existing = {row[1] for row in conn.execute("PRAGMA table_info(tokens)").fetchall()}
             if "token_type" not in existing:
                 conn.execute("ALTER TABLE tokens ADD COLUMN token_type TEXT NOT NULL DEFAULT 'mcp'")
+
+            # Legacy sessions had no server expiry. Require a fresh login on upgrade.
+            conn.execute(
+                "DELETE FROM tokens WHERE token_type='session' AND (expires_at IS NULL OR julianday(expires_at)<=julianday('now'))"
+            )
+            # Upgrade existing sessions and bearer tokens in place without invalidating clients.
+            for row in conn.execute(
+                "SELECT token FROM tokens WHERE token NOT LIKE 'sha256:%'"
+            ).fetchall():
+                conn.execute(
+                    "UPDATE tokens SET token=? WHERE token=?", (_token_key(row[0]), row[0])
+                )
 
     async def seed_default_admin(self, username: str, password: str) -> None:
         """Insert the default admin only when the users table is empty."""
@@ -136,6 +153,8 @@ class AuthStore:
                 (username,),
             ).fetchone()
         if row is None:
+            # Spend the same password-hashing work for an unknown account.
+            _hash_password(password)
             return None
         if not _verify_password(password, row["password_hash"]):
             return None
@@ -167,6 +186,8 @@ class AuthStore:
         self, user_id: str, expires_in_days: int | None, token_type: str
     ) -> dict:
         token = secrets.token_urlsafe(32)
+        if token_type == "session":
+            expires_in_days = 1
         now = datetime.now(UTC)
         expires_at = (
             (now + timedelta(days=expires_in_days)).isoformat()
@@ -176,7 +197,7 @@ class AuthStore:
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO tokens(token, user_id, token_type, expires_at, created_at) VALUES(?,?,?,?,?)",
-                (token, user_id, token_type, expires_at, now.isoformat()),
+                (_token_key(token), user_id, token_type, expires_at, now.isoformat()),
             )
         return {"token": token, "expires_at": expires_at, "token_type": token_type}
 
@@ -191,7 +212,7 @@ class AuthStore:
                 FROM tokens t JOIN users u ON t.user_id = u.id
                 WHERE t.token = ? AND t.token_type = ?
                 """,
-                (token, token_type),
+                (_token_key(token), token_type),
             ).fetchone()
         if row is None:
             return None
@@ -230,7 +251,7 @@ class AuthStore:
                 active = True
             result.append(
                 {
-                    "token": r["token"],
+                    "token_id": r["token"].removeprefix("sha256:"),
                     "expires_at": expires_at,
                     "created_at": r["created_at"],
                     "active": active,
@@ -239,7 +260,17 @@ class AuthStore:
         return result
 
     async def revoke_token(self, token: str) -> None:
-        await asyncio.to_thread(self._revoke_token_sync, token)
+        await asyncio.to_thread(self._revoke_token_sync, _token_key(token))
+
+    async def revoke_owned_token(self, user_id: str, token_id: str) -> None:
+        def revoke() -> None:
+            with self._connect() as conn:
+                conn.execute(
+                    "DELETE FROM tokens WHERE token=? AND user_id=? AND token_type='mcp'",
+                    ("sha256:" + token_id, user_id),
+                )
+
+        await asyncio.to_thread(revoke)
 
     def _revoke_token_sync(self, token: str) -> None:
         with self._connect() as conn:

@@ -1,9 +1,6 @@
 """playbook_get_patterns - the project's implementation patterns.
 
-Patterns are project-wide, addressed by name rather than by language: the
-repository or use-case shape reads the same whichever language wrote it, so this
-tool takes no `language`. With no `name` it lists them; with one it returns that
-pattern in full.
+Use the optional language to disambiguate patterns in polyglot projects.
 """
 
 from __future__ import annotations
@@ -42,7 +39,7 @@ DEFINITIONS: list[Tool] = [
         title="List or read implementation patterns",
         description=(
             "Lists the project's implementation patterns, or returns one by `name`. "
-            "Patterns are project-wide, not per language - e.g. repository, "
+            "Filter with language when names overlap, e.g. repository, "
             "use-case, viewmodel.\n\n"
             'Example: playbook_get_patterns(project="nexre", name="repository"). '
             "Omit `name` to list them all.\n\n"
@@ -53,6 +50,10 @@ DEFINITIONS: list[Tool] = [
             "type": "object",
             "properties": {
                 "project": {"type": "string", "description": PROJECT_PARAM_DESC},
+                "language": {
+                    "type": "string",
+                    "description": "Restrict to a language folder, e.g. python.",
+                },
                 "name": {
                     "type": "string",
                     "description": (
@@ -78,9 +79,14 @@ async def dispatch(
     project = await resolve_project(store, requested)
     if project is None:
         ctx.status = "error"
+        ctx.error_code = "unknown_project"
         return error(await unknown_project(store, requested))
+    ctx.project = project
 
     patterns = _pattern_rows(await store.list_files(project))
+    language = as_str(arguments.get("language")).lower()
+    if language:
+        patterns = [r for r in patterns if r.relative_path.startswith(f"patterns/{language}/")]
     if not patterns:
         ctx.status = "error"
         return error(f"Project '{project}' has no patterns.")
@@ -93,13 +99,22 @@ async def dispatch(
             return error(
                 f"Project '{project}' has no pattern named '{wanted}'. Available: {names}."
             )
+        if len(matched) > 1:
+            ctx.status = "error"
+            ctx.error_code = "ambiguous_pattern"
+            return error(
+                "Choose a language for this pattern."
+                + next_calls(project, [(r.relative_path, r.relative_path) for r in matched])
+            )
         ctx.doc_path = matched[0].relative_path
         return text("\n\n".join(render_ref(row) for row in matched).rstrip() + "\n")
 
     lines = [f"# Patterns in '{project}'", "", f"{len(patterns)} patterns.", ""]
     for row in sorted(patterns, key=lambda r: r.relative_path):
         desc = f" - {row.description}" if row.description else ""
-        lines.append(f"- **{_pattern_name(row.relative_path)}** {row.title}{desc}")
+        lines.append(
+            f"- **{_pattern_name(row.relative_path)}** (`{row.relative_path}`) {row.title}{desc}"
+        )
     lines.append(next_calls(project, [(patterns[0].relative_path, "Read one")]))
     return text("\n".join(lines).rstrip() + "\n")
 

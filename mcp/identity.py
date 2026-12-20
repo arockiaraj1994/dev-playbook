@@ -19,6 +19,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+from mcp.server.auth.provider import AccessToken
 from starlette.types import Scope, Send
 
 if TYPE_CHECKING:
@@ -127,6 +129,8 @@ async def send_json_401(send: Send, description: str) -> None:
             "status": 401,
             "headers": [
                 (b"content-type", b"application/json"),
+                (b"www-authenticate", b'Bearer realm="dev-playbook"'),
+                (b"cache-control", b"no-store"),
                 (b"content-length", str(len(body)).encode()),
             ],
         }
@@ -164,7 +168,21 @@ async def resolve_bearer_token(
         await send_json_401(send, "Token rejected or expired")
         return None
 
+    bind_transport_user(scope, principal, "local", "manual")
     return principal
+
+
+def bind_transport_user(scope: Scope, principal: Principal, issuer: str, client: str) -> None:
+    """Give SDK legacy SSE sessions a stable owner, including authorization level."""
+    scope["user"] = AuthenticatedUser(
+        AccessToken(
+            token="",
+            client_id=client,
+            subject=json.dumps([principal.user_id, principal.role]),
+            scopes=[],
+            claims={"iss": issuer},
+        )
+    )
 
 
 # ---------------------------------------------------------------------------

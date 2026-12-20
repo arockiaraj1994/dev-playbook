@@ -7,7 +7,7 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">Standards</h1>
-    <p class="page-sub">Health of every standards project stored in the database. Click a row for the file-by-file fix-it list.</p>
+    <p class="page-sub">Document health checks structure and metadata. It does not run verification scripts or assess code.</p>
   </div>
   {% if is_admin %}
   <div style="display:flex;gap:.5rem;align-self:flex-start">
@@ -33,7 +33,7 @@
   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
   {% if is_admin %}
   <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
-    <span>No standards projects yet. Start from a language template to get a complete, passing set of docs.</span>
+    <span>No standards projects yet. Start from a language template to get a draft for your project.</span>
     <a href="/dashboard/standards/new-project" class="btn btn-primary">New project</a>
   </div>
   {% else %}
@@ -52,7 +52,7 @@
   <div class="kpi">
     <div class="kpi-label">Projects</div>
     <div class="kpi-value">{{ projects|length }}</div>
-    <div class="kpi-foot">under standards/</div>
+    <div class="kpi-foot">in this store</div>
   </div>
   <div class="kpi">
     <div class="kpi-label">Indexed files</div>
@@ -62,7 +62,7 @@
   <div class="kpi">
     <div class="kpi-label">Healthy</div>
     <div class="kpi-value">{{ healthy_pct }}<span class="kpi-unit">%</span></div>
-    <div class="kpi-foot">{{ green_total }} of {{ total_files }} files pass every rule</div>
+    <div class="kpi-foot">{{ green_total }} of {{ total_files }} files pass document checks</div>
   </div>
   <div class="kpi">
     <div class="kpi-label">Need attention</div>
