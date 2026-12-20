@@ -19,6 +19,15 @@ rules:
     body: >-
       Let the type system carry optionality and handle it with `?.`, `?:` or
       an explicit check. Nullability is information, not an inconvenience.
+    help: >-
+      Represent optional fields as nullable and narrow them before accessing members.
+    example:
+      lang: kotlin
+      bad: |
+        fun label(name: String): String = name
+        // caller substitutes an empty string for missing data
+      good: |
+        fun label(name: String?): String = name ?: "Unknown"
 
   - id: structured-concurrency
     group: must
@@ -28,6 +37,16 @@ rules:
     body: >-
       Every coroutine is launched in a scope with a defined lifetime, so it
       is cancelled with its parent and its failures surface.
+    help: >-
+      A child created inside coroutineScope completes or fails with the parent.
+    example:
+      lang: kotlin
+      bad: |
+        GlobalScope.launch { refreshOrders() }
+      good: |
+        suspend fun refresh() = coroutineScope {
+            launch { refreshOrders() }
+        }
 
   - id: inject-dispatchers
     group: must
@@ -46,6 +65,14 @@ rules:
       The not-null assertion converts a type error into a runtime crash.
       Narrow with a check, use `requireNotNull` with a message, or fix the
       type.
+    help: >-
+      A checked nullable value produces a controlled error or default instead of a null assertion crash.
+    example:
+      lang: kotlin
+      bad: |
+        val email = customer.email!!
+      good: |
+        val email = requireNotNull(customer.email) { "Email required" }
 
   - id: no-globalscope
     group: must_not
@@ -55,6 +82,14 @@ rules:
     body: >-
       A coroutine in `GlobalScope` outlives its caller, ignores cancellation
       and leaks. Use a scope tied to the work's lifetime.
+    help: >-
+      Use the caller's scope so cancellation and exceptions have an owner.
+    example:
+      lang: kotlin
+      bad: |
+        GlobalScope.launch { saveOrder() }
+      good: |
+        suspend fun save() = coroutineScope { launch { saveOrder() } }
 
   - id: no-runblocking-in-production
     group: must_not

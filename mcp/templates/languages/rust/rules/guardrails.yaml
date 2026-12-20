@@ -11,6 +11,14 @@ rules:
       Propagate with `?`, match it, or convert it - but never ignore it. A
       `#[must_use]` warning is the compiler telling you a failure is about to
       vanish.
+    help: >-
+      Propagate errors with the question-mark operator when the caller owns recovery.
+    example:
+      lang: rust
+      bad: |
+        let _ = std::fs::write(path, data);
+      good: |
+        std::fs::write(path, data)?;
 
   - id: errors-are-typed
     group: must
@@ -36,6 +44,15 @@ rules:
     body: >-
       A `// SAFETY:` comment names the invariant that makes the block valid, the
       block is as small as possible, and a safe wrapper hides it from callers.
+    help: >-
+      Document the precise invariant of the unsafe operation; prefer an equivalent safe API when possible.
+    example:
+      lang: rust
+      bad: |
+        unsafe { *items.get_unchecked(index) }
+      good: |
+        // Prefer checked indexing; no unsafe invariant is required.
+        items.get(index).copied()
 
   - id: clippy-pedantic-clean
     group: must
@@ -69,7 +86,16 @@ rules:
     title: Never unwrap outside tests
     body: >-
       `unwrap` turns a recoverable error into a crash a caller can trigger. Use
-      `?`, or `expect` with a comment proving the invariant.
+      `?` or explicitly handle the error. Any proven invariant exception needs
+      a narrow reviewed lint allowance and a comment; test-only unwraps use Clippy's test configuration.
+    help: >-
+      Recoverable errors should be visible in the function signature rather than causing a process panic. Test fixtures may unwrap under test-only lint configuration.
+    example:
+      lang: rust
+      bad: |
+        let count = input.parse::<usize>().unwrap();
+      good: |
+        let count = input.parse::<usize>()?;
 
   - id: no-panic-on-input
     group: must_not
@@ -87,6 +113,15 @@ rules:
     body: >-
       The crate root sets `#![forbid(unsafe_code)]`. Removing it is a reviewed
       decision recorded in `ARCHITECTURE.md`, not a local edit.
+    help: >-
+      A crate-level forbid makes accidental unsafe code a compile-time failure. Any exemption requires a reviewed architecture decision.
+    example:
+      lang: rust
+      bad: |
+        unsafe { *pointer }
+      good: |
+        #![forbid(unsafe_code)]
+        // Use references and safe slice APIs.
 
   - id: no-blanket-allow
     group: must_not

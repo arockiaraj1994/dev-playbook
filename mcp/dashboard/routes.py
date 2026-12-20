@@ -21,6 +21,7 @@ CSRF: All state-changing POST handlers validate the double-submit cookie.
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -637,6 +638,10 @@ def build_dashboard_routes(
 
     def _wizard_state(form) -> dict:
         """The selection so far, as carried between steps."""
+        try:
+            components = json.loads(str(form.get("components", "[]")))
+        except (ValueError, TypeError):
+            components = "invalid component JSON"
         return {
             "project": str(form.get("project", "")).strip(),
             "languages": [str(v) for v in form.getlist("language")],
@@ -649,6 +654,7 @@ def build_dashboard_routes(
             "git_rules": [str(v) for v in form.getlist("git_rule")],
             "workflows": [str(v) for v in form.getlist("workflow")],
             "visited": [str(v) for v in form.getlist("visited")],
+            "components": components,
         }
 
     def _wizard_ctx(request: Request, key: str, state: dict, **extra) -> dict:
@@ -698,7 +704,7 @@ def build_dashboard_routes(
                     "title": rule.title,
                     "severity": rule.severity,
                     "locked": rule.locked,
-                    "rule_id": rule.local_id,
+                    "rule_id": rule.id,
                     "source": rule.source,
                     "body": rule.body,
                     "help": rule.help_text,
@@ -729,6 +735,7 @@ def build_dashboard_routes(
                 "git_rules": [],
                 "workflows": [],
                 "visited": [],
+                "components": [],
             }
         return templates.TemplateResponse(
             request,
@@ -787,6 +794,18 @@ def build_dashboard_routes(
         if not errors:
             try:
                 base, languages = scaffold_service.resolve_packs(state["languages"])
+                if isinstance(state["components"], list):
+                    state["components"] = [
+                        c
+                        for c in state["components"]
+                        if not isinstance(c, dict) or c.get("language") in state["languages"]
+                    ]
+                state["components"] = scaffold_service.normalize_components(
+                    state["components"], state["languages"]
+                )
+                state["placeholders"] = scaffold_service.component_placeholders(
+                    state["placeholders"], state["components"], languages
+                )
             except scaffold_service.ScaffoldError as exc:
                 errors.append(str(exc))
         if not errors:
@@ -811,7 +830,7 @@ def build_dashboard_routes(
         selected = set(state["language_rules"]) & allowed
         own_ids = {r.id for r in pack.all_rules}
         if pack.id not in state["visited"] and not selected & own_ids:
-            selected |= pack.default_rule_ids() - {
+            selected |= scaffold_service.default_component_rules(pack, state["components"]) - {
                 r.id for d in pack.rule_docs if d.doc == "git.md" for r in d.rules
             }
         if pack.id not in state["visited"]:
@@ -929,6 +948,7 @@ def build_dashboard_routes(
                 state["placeholders"],
                 set(state["language_rules"]) | set(state["git_rules"]),
                 set(state["workflows"]),
+                components=state["components"],
             )
         except scaffold_service.ScaffoldError as exc:
             return HTMLResponse(
@@ -946,6 +966,7 @@ def build_dashboard_routes(
                 languages=languages,
                 documents=result.documents,
                 result=result,
+                repository_snippet=scaffold_service.repository_snippet(state["project"]),
                 # Edit links come from the sequence so they follow the selection.
                 rules_action=f"{_WIZARD_BASE}/rules/base",
                 workflows_action=f"{_WIZARD_BASE}/workflows",
@@ -978,6 +999,7 @@ def build_dashboard_routes(
                 placeholders=state["placeholders"],
                 selected_rule_ids=set(state["language_rules"]) | set(state["git_rules"]),
                 workflow_ids=set(state["workflows"]),
+                components=state["components"],
             )
             if form.get("preview_id") != result.preview_id:
                 return HTMLResponse(

@@ -12,9 +12,9 @@ and outbound ports.
 ## Structure
 
 ```
-{{package}}/application/SubmitPayment.kt          <- the use case
-{{package}}/application/port/PaymentGateway.kt    <- outbound port it needs
-{{package}}/adapter/outbound/AcmeGateway.kt       <- implements the port
+{{kotlin_package}}/application/SubmitPayment.kt          <- the use case
+{{kotlin_package}}/application/port/PaymentGateway.kt    <- outbound port it needs
+{{kotlin_package}}/adapter/outbound/AcmeGateway.kt       <- implements the port
 ```
 
 ## Canonical example

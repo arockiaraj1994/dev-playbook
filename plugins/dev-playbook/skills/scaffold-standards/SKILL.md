@@ -42,7 +42,7 @@ Python project.
 
 Call `mcp__plugin_dev-playbook_dev-playbook__playbook_list_templates()` to see
 which packs exist and what each one requires. Pass a `language` to get the
-detail for one pack. Only scaffold with languages the catalog actually offers.
+detail for one pack (use `language="base"` for shared rules or `rule_id="pack:rule"` for help and examples). Only scaffold with languages the catalog actually offers.
 
 ## 4. Fill the placeholders from the source, not from the user
 
@@ -53,7 +53,8 @@ repo** - that is the whole point; a standards doc that says
 | Placeholder | Pack | Where the value actually is |
 |---|---|---|
 | `project` | base | the workspace directory basename |
-| `package` | java, kotlin | the root package under `src/main/java/` or `src/main/kotlin/`, or the `group` in the build file |
+| `java_package` | java | the actual Java root package or build group |
+| `kotlin_package` | kotlin | the actual Kotlin root package or build group |
 | `python_package` | python | `[project] name` when it matches the importable package, otherwise the actual import directory |
 | `module` | go | the `module` line in `go.mod` |
 | `crate` | rust | `[package] name` in `Cargo.toml` |
@@ -61,17 +62,28 @@ repo** - that is the whole point; a standards doc that says
 If a value genuinely is not in the repo, ask the user for that one value. Do
 not guess and do not leave the placeholder in.
 
+For each component, record the language, repository-relative root and manifest,
+package, toolchain, existing layout and directory boundaries, fast test and
+required CI commands. Use `layout="existing"` unless ports and adapters are
+already used or explicitly chosen. Record `fast_evidence` and `ci_evidence` as
+`proposed`, `found in CI` (with the actual reference), or `actually run` (with the
+recorded result). Leave unknown values blank; they remain unverified.
+
 ## 5. Preview, then ask
 
 ```
 playbook_scaffold_standards(project="<dir basename>", languages=[...],
-                            placeholders={...}, dry_run=true)
+                            placeholders={...},
+                            options={"components":[...], "preview_documents":true},
+                            dry_run=true)
 ```
 
 Check the proposed commands against local CI and flag mismatches. Show the user the manifest it returns - the documents that would be created and
 the values filled in. Ask whether to write it. If they want fewer rules or
-workflows, `rule_ids` and `workflow_ids` narrow the selection; omitting them
-takes the pack defaults.
+workflows, `options.exclude_rule_ids` removes specific defaults, while `rule_ids` is
+an explicit allowlist and `workflow_ids` narrows workflow selection. Review the
+effective changes and warnings, the rendered guidance, the sample gate scripts
+and the separately reviewable repository snippet before approving.
 
 ## 6. Write it
 

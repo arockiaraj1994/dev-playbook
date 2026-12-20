@@ -3,7 +3,7 @@ kind: language
 title: Python
 language: python
 language_version: "3.12"
-template_version: "1.0.1"
+template_version: "1.1.0"
 gate: gates/scripts/verify-python.sh
 description: >-
   Framework-neutral Python standards drawn from PEP 8, the ruff and mypy

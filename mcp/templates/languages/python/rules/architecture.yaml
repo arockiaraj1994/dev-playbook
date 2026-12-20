@@ -1,6 +1,8 @@
 contributes_to: ARCHITECTURE.md
 section: Python
 section_intro: |
+  The following ports-and-adapters structure is an example for components that use or explicitly choose it. Preserve the confirmed layout of existing components.
+
   Import root: `src/{{python_package}}/`.
 
   ### Modules
@@ -38,7 +40,6 @@ rules:
   - id: domain-has-no-io
     group: dependency
     severity: hard
-    locked: true
     title: Keep I/O out of the domain package
     body: >-
       `{{python_package}}.domain` must not import a database driver, an HTTP
@@ -69,7 +70,6 @@ rules:
   - id: dependencies-point-inward
     group: dependency
     severity: hard
-    locked: true
     title: Adapters may use the domain, never the reverse
     body: >-
       `adapters` may import `application`; `application` may import `domain`.

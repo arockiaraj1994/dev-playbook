@@ -14,7 +14,7 @@ tags: [index]
 
 | Topic | Document |
 | --- | --- |
-| MUST / MUST NOT rules | `guardrails.md` |
+| Required and recommended rules | `guardrails.md` |
 | Module boundaries | `ARCHITECTURE.md` |
 | Git, review and release | `git.md` |
 | Completion checklist | `gates/definition-of-done.md` |

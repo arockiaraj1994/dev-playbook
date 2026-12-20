@@ -9,6 +9,14 @@ rules:
     body: >-
       No new ktlint or detekt findings, and no rule suppressed inline to get
       there.
+    help: >-
+      A successful Gradle build does not establish that every analysis task ran. Invoke the confirmed module-qualified detekt task and inspect skipped tasks.
+    example:
+      lang: bash
+      bad: |
+        ./gradlew build -x detekt
+      good: |
+        ./gradlew :app:ktlintCheck :app:detekt
 
   - id: dod-public-api-explicit
     group: correctness

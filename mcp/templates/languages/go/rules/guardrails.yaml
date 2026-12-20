@@ -10,6 +10,15 @@ rules:
     body: >-
       An error is a return value like any other. Handle it, wrap it with `%w` and
       return it, or state in a comment why it cannot happen.
+    help: >-
+      Returning the original error with context preserves its cause and prevents work from proceeding on incomplete data.
+    example:
+      lang: go
+      bad: |
+        data, _ := os.ReadFile(path)
+      good: |
+        data, err := os.ReadFile(path)
+        if err != nil { return fmt.Errorf("read config: %w", err) }
 
   - id: wrap-with-context
     group: must
@@ -51,6 +60,15 @@ rules:
     body: >-
       `gofmt` decides layout so reviews can be about behaviour. `gofmt -l .` must
       print nothing.
+    help: >-
+      Capture the formatter exit status as well as its output; a silent formatter failure must fail the check.
+    example:
+      lang: bash
+      bad: |
+        test -z "$(gofmt -l .)"
+      good: |
+        files=$(gofmt -l .) || exit 1
+        test -z "$files" || exit 1
 
   - id: no-panic-in-library-code
     group: must_not
@@ -60,6 +78,14 @@ rules:
     body: >-
       A malformed request is an error to return, not a crash. Reserve `panic` for
       an invariant that is already broken, and only in `main`.
+    help: >-
+      Return an error for invalid external data so the caller can choose a response.
+    example:
+      lang: go
+      bad: |
+        if quantity < 1 { panic("invalid quantity") }
+      good: |
+        if quantity < 1 { return fmt.Errorf("invalid quantity: %d", quantity) }
 
   - id: no-ignored-errors
     group: must_not
@@ -94,6 +120,14 @@ rules:
       `exec.Command("sh", "-c", input)` is command injection. Pass the program and
       its arguments as separate values.
     source: OWASP C4
+    help: >-
+      Argument vectors keep user data from becoming shell syntax.
+    example:
+      lang: go
+      bad: |
+        exec.Command("sh", "-c", "grep " + term + " orders.txt")
+      good: |
+        exec.Command("grep", "--", term, "orders.txt")
 
   - id: no-concatenated-sql
     group: must_not
@@ -104,6 +138,14 @@ rules:
       Use placeholders and pass the values as arguments. Formatting a value into
       SQL is injection waiting for the right input.
     source: OWASP C3
+    help: >-
+      The database driver binds values independently of SQL syntax.
+    example:
+      lang: go
+      bad: |
+        db.QueryContext(ctx, "SELECT id FROM orders WHERE email = '" + email + "'")
+      good: |
+        db.QueryContext(ctx, "SELECT id FROM orders WHERE email = ?", email)
 
   - id: no-init-side-effects
     group: must_not

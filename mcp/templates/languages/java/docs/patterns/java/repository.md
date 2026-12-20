@@ -11,9 +11,9 @@ tags: [pattern, repository, persistence, java]
 ## Structure
 
 ```
-{{package}}/application/port/PaymentRepository.java   <- interface (inward)
-{{package}}/adapter/out/JdbcPaymentRepository.java    <- implementation
-{{package}}/adapter/out/PaymentRecord.java            <- storage shape
+{{java_package}}/application/port/PaymentRepository.java   <- interface (inward)
+{{java_package}}/adapter/out/JdbcPaymentRepository.java    <- implementation
+{{java_package}}/adapter/out/PaymentRecord.java            <- storage shape
 ```
 
 ## Canonical example

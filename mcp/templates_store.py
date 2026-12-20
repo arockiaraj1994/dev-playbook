@@ -83,12 +83,13 @@ class Rule:
     default: bool = True
     locked: bool = False
     source: str = ""
-    # Long-form help, shown only in the wizard's rule picker. Never rendered
-    # into a generated document: `body` is what ships, and `source_hash`
-    # provenance depends on that output not moving. Named help_text rather
-    # than help so the YAML key can stay `help:` without shadowing the builtin.
+    # Long-form help is available in the wizard and by rule ID. The generated
+    # document carries the concise body; authoring help does not change its hash.
     help_text: str = ""
     example: RuleExample | None = None
+    # Namespaced ids of rules in the same pack that this rule depends on. Only
+    # used to warn when a selection keeps this rule but drops one it requires.
+    requires: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -205,6 +206,18 @@ def _parse_help(value: object, local_id: str, where: Path) -> str:
     return value.strip()
 
 
+def _parse_requires(value: object, pack_id: str, local_id: str, where: Path) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list) or not all(
+        isinstance(v, str) and v.strip() and ":" not in v for v in value
+    ):
+        raise TemplateError(
+            f"{where}: rule '{local_id}' 'requires' must be a list of local rule ids"
+        )
+    return tuple(f"{pack_id}:{v.strip()}" for v in value)
+
+
 def _parse_example(
     value: object, local_id: str, where: Path, default_lang: str
 ) -> RuleExample | None:
@@ -274,6 +287,7 @@ def _parse_rules(
                 source=str(entry.get("source", "")).strip(),
                 help_text=_parse_help(entry.get("help"), local, where),
                 example=_parse_example(entry.get("example"), local, where, default_lang),
+                requires=_parse_requires(entry.get("requires"), pack_id, local, where),
             )
         )
     if not rules:
@@ -448,6 +462,13 @@ def validate(pack: Pack) -> None:
                 )
             seen[rule.id] = contribution.contributes_to
 
+    for rule in pack.all_rules:
+        if unknown := [r for r in rule.requires if r not in seen or r == rule.id]:
+            raise TemplateError(
+                f"pack '{pack.id}': rule '{rule.local_id}' requires unknown rule(s) "
+                f"{', '.join(unknown)}"
+            )
+
     owned = {d.doc for d in pack.rule_docs}
     clashes = owned & set(pack.plain_docs)
     if clashes:
@@ -488,7 +509,8 @@ def _yaml_scalar(value: str) -> str:
 def _bullet(rule: Rule, values: dict[str, str]) -> str:
     title = substitute(rule.title, values).strip().rstrip(".")
     body = substitute(rule.body, values).strip()
-    return f"- **{title}.** {body}" if body else f"- **{title}.**"
+    label = f"`{rule.id}` [{rule.severity}]"
+    return f"- **{title}.** {label} {body}".rstrip()
 
 
 def _rule_table(rules: list[Rule], values: dict[str, str], with_scope: bool) -> list[str]:
@@ -578,8 +600,22 @@ def _render_by_group(m: _Merged, selected: set[str], values: dict[str, str]) -> 
     label_sections = len(contributing) > 1
     used: list[Rule] = []
 
+    shared_first = doc.doc == "guardrails.md"
+    if shared_first:
+        lines += ["## Shared guardrails", ""]
+        for group in doc.groups:
+            own = [r for r in doc.rules if r.group == group.id and r.id in selected]
+            if own:
+                lines += [f"### {group.title}", ""]
+                lines.extend(_bullet(rule, values) for rule in own)
+                used.extend(own)
+                lines.append("")
     for group in doc.groups:
-        own = [r for r in doc.rules if r.group == group.id and r.id in selected]
+        own = (
+            []
+            if shared_first
+            else [r for r in doc.rules if r.group == group.id and r.id in selected]
+        )
         per_section = [
             (c.section, [r for r in c.rules if r.group == group.id and r.id in selected])
             for _, c in contributing
@@ -645,7 +681,7 @@ def _render_by_language(m: _Merged, selected: set[str], values: dict[str, str]) 
     for _pack, contribution in m.contributions:
         rules = [r for r in contribution.rules if r.id in selected]
         section_intro = substitute(contribution.section_intro, values).strip()
-        if not rules and not section_intro:
+        if not rules and (not section_intro or m.doc.doc == "ARCHITECTURE.md"):
             continue
         lines += [f"## {contribution.section}", ""]
         if section_intro:
@@ -706,6 +742,10 @@ def compose(
     """
     packs = [base, *languages]
     values = dict(placeholders or {})
+    # Legacy callers supplied a single package value for JVM packs.
+    for lang in ("java", "kotlin"):
+        if values.get("package"):
+            values.setdefault(f"{lang}_package", values["package"])
     values.update(computed_values(base, languages))
 
     if selected_rule_ids is None:

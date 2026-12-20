@@ -8,7 +8,8 @@ tags: [rust, testing]
 
 Unit tests live in a `#[cfg(test)] mod tests` beside the code they cover;
 integration tests live in `tests/` and see only the public API. The suite runs
-with `cargo test --all-features`.
+with `cargo test` for each required CI feature configuration. Run incompatible
+features separately; an unrun configuration is unverified.
 
 ## What to test
 

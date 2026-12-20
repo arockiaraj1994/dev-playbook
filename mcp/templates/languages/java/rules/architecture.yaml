@@ -1,17 +1,19 @@
 contributes_to: ARCHITECTURE.md
 section: Java
 section_intro: |
-  Root package: `{{package}}`.
+  The following ports-and-adapters structure is an example for components that use or explicitly choose it. Preserve the confirmed layout of existing components.
+
+  Root package: `{{java_package}}`.
 
   ### Modules
 
   | Package | Purpose |
   | --- | --- |
-  | `{{package}}.domain` | Domain model and business rules. Plain Java. |
-  | `{{package}}.application` | Use cases orchestrating domain and ports. |
-  | `{{package}}.adapter.in` | Inbound adapters: controllers, listeners, CLI. |
-  | `{{package}}.adapter.out` | Outbound adapters: persistence, HTTP clients. |
-  | `{{package}}.config` | Wiring and configuration. |
+  | `{{java_package}}.domain` | Domain model and business rules. Plain Java. |
+  | `{{java_package}}.application` | Use cases orchestrating domain and ports. |
+  | `{{java_package}}.adapter.in` | Inbound adapters: controllers, listeners, CLI. |
+  | `{{java_package}}.adapter.out` | Outbound adapters: persistence, HTTP clients. |
+  | `{{java_package}}.config` | Wiring and configuration. |
 
   Fill this table in for the real module set before the first feature lands.
 section_outro: |
@@ -26,18 +28,17 @@ section_outro: |
 
   | New thing | Package |
   | --- | --- |
-  | Entity or value object | `{{package}}.domain` |
-  | Use case | `{{package}}.application` |
-  | Port interface | `{{package}}.application.port` |
-  | Controller or listener | `{{package}}.adapter.in` |
-  | Repository or client | `{{package}}.adapter.out` |
-  | Wiring | `{{package}}.config` |
+  | Entity or value object | `{{java_package}}.domain` |
+  | Use case | `{{java_package}}.application` |
+  | Port interface | `{{java_package}}.application.port` |
+  | Controller or listener | `{{java_package}}.adapter.in` |
+  | Repository or client | `{{java_package}}.adapter.out` |
+  | Wiring | `{{java_package}}.config` |
 
 rules:
   - id: domain-has-no-framework-imports
     group: dependency
     severity: hard
-    locked: true
     title: Keep frameworks out of the domain package
     body: >-
       `domain` must not import a web, persistence, serialization or
@@ -72,7 +73,6 @@ rules:
   - id: dependencies-point-inward
     group: dependency
     severity: hard
-    locked: true
     title: Adapters may use the domain, never the reverse
     body: >-
       `adapter` may depend on `application`; `application` may depend on

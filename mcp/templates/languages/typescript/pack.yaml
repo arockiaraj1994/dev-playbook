@@ -3,7 +3,7 @@ kind: language
 title: TypeScript
 language: typescript
 language_version: "5.x"
-template_version: "1.0.1"
+template_version: "1.1.0"
 gate: gates/scripts/verify-typescript.sh
 description: >-
   Framework-neutral TypeScript standards drawn from the typescript-eslint
