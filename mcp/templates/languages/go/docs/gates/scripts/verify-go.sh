@@ -1,23 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Verification gate for {{project}}.
-# Run from the project root: bash gates/scripts/verify-go.sh
+# Example verification gate for {{project}}. Confirm against CI before use.
+# Run in the component containing go.mod.
+[[ -f go.mod ]] || { echo "Pending: run from the Go module root." >&2; exit 2; }
 
-echo "=== [1/5] Format ==="
-test -z "$(gofmt -l .)" || { echo "unformatted files:"; gofmt -l .; exit 1; }
+echo "=== Format ==="
+if ! unformatted=$(gofmt -l .); then
+    printf 'gofmt failed; formatting remains unverified.\n%s\n' "$unformatted" >&2
+    exit 1
+fi
+if [[ -n "$unformatted" ]]; then
+    printf 'Unformatted files:\n%s\n' "$unformatted" >&2
+    exit 1
+fi
 
-echo "=== [2/5] Vet ==="
 go vet ./...
-
-echo "=== [3/5] Lint ==="
 staticcheck ./...
-
-echo "=== [4/5] Tests ==="
-go test -race -count=1 ./...
-
-echo "=== [5/5] Vulnerabilities ==="
+if ! go test -race -count=1 ./...; then
+    echo "Race check failed or is unsupported; race verification remains pending." >&2
+    exit 1
+fi
 govulncheck ./...
-
-echo ""
-echo "OK - all gates passed"
+echo "OK - all listed gates passed"

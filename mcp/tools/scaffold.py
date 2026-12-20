@@ -16,7 +16,7 @@ from mcp.types import TextContent, Tool
 
 import scaffold_service
 from identity import principal_var
-from standards_store import ProjectExists, StandardsStore
+from standards_store import ProjectExists, StandardsStore, conflicting_project
 from templates_store import RenderedDoc
 from tools.common import (
     POLICY,
@@ -26,7 +26,6 @@ from tools.common import (
     as_str_map,
     as_str_set,
     error,
-    normalize_project_name,
     text,
 )
 
@@ -48,7 +47,7 @@ DEFINITIONS: list[Tool] = [
             "(dry_run=false with the returned preview_id) only once they agree.\n\n"
             "Example: a Java service in package com.acme.billing - "
             'playbook_scaffold_standards(project="billing", languages=["java"], '
-            'placeholders={"package": "com.acme.billing"}, dry_run=true).\n\n'
+            'placeholders={"java_package": "com.acme.billing"}, dry_run=true).\n\n'
             "Creates only - it never merges into an existing project. Omit rule_ids "
             "and workflow_ids for the pack defaults; locked rules are always "
             "included either way."
@@ -79,7 +78,7 @@ DEFINITIONS: list[Tool] = [
                     "additionalProperties": {"type": "string"},
                     "description": (
                         "Values the selected packs require, e.g. "
-                        '{"package": "com.acme.billing"}. playbook_list_templates '
+                        '{"java_package": "com.acme.billing"}. playbook_list_templates '
                         "names them per pack. 'project' is filled in for you."
                     ),
                 },
@@ -90,6 +89,35 @@ DEFINITIONS: list[Tool] = [
                         "Optional. Namespaced rule ids to include, e.g. "
                         '"java:ap-float-for-money". Omit for the pack defaults.'
                     ),
+                },
+                "options": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "description": "Optional checkout components, default exclusions, and detailed Markdown preview.",
+                    "properties": {
+                        "components": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": False,
+                                "properties": {
+                                    key: {"type": "string"}
+                                    for key in scaffold_service.COMPONENT_FIELDS
+                                },
+                                "required": ["language"],
+                            },
+                            "description": "Checkout components. Supply repository-relative root, manifest, package, toolchain, existing or ports-and-adapters layout, fast_test and ci_checks; evidence is proposed, found in CI or actually run with a reference/result.",
+                        },
+                        "exclude_rule_ids": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Optional exclusions from pack defaults. Locked rules stay selected. Mutually exclusive with rule_ids.",
+                        },
+                        "preview_documents": {
+                            "type": "boolean",
+                            "description": "Include all rendered Markdown in the dry run (scripts are always shown).",
+                        },
+                    },
                 },
                 "workflow_ids": {
                     "type": "array",
@@ -186,7 +214,7 @@ def _explain(exc: Exception, project: str) -> str:
         names = ", ".join(sorted(exc.names))
         return (
             f"The selected packs need values you did not supply: {names}.\n\n"
-            "These come from the codebase - for example a Java pack's `package` is "
+            "These come from the codebase - for example a Java pack's `java_package` is "
             "the service's root package. Read it from the source, then call again "
             'with placeholders={"<name>": "<value>"}. '
             'playbook_list_templates(language="<id>") lists what each pack needs.'
@@ -231,10 +259,15 @@ def _manifest(docs: list[RenderedDoc]) -> list[str]:
     return lines
 
 
-def _preview_body(result: scaffold_service.ScaffoldResult, placeholders: dict[str, str]) -> str:
+def _preview_body(
+    result: scaffold_service.ScaffoldResult,
+    placeholders: dict[str, str],
+    include_docs: bool = False,
+) -> str:
     project, docs = result.project, result.documents
     versions = ", ".join(f"{p.id} {p.template_version}" for p in result.packs)
     scripts = [d for d in docs if d.relative_path.startswith("gates/scripts/")]
+    changes = result.rule_changes
     total_rules = sum(len(d.rule_ids) for d in docs)
     return "\n".join(
         [
@@ -244,10 +277,25 @@ def _preview_body(result: scaffold_service.ScaffoldResult, placeholders: dict[st
             f"from {versions}.",
             f"Placeholders: {json.dumps(placeholders, sort_keys=True)}",
             f"Preview ID: {result.preview_id}",
-            "Creates documents in the standards database only. Review commands before use.",
+            "Creates documents in the standards database only. Review commands before use. "
+            "Set options.preview_documents=true to inspect all rendered Markdown.",
             "",
             *_manifest(docs),
+            "",
+            f"Effective rules: {len(changes['effective'])}; locked: {len(changes['locked'])}.",
+            f"Removed defaults: {', '.join(changes['removed']) or 'none'}.",
+            f"Added optional rules: {', '.join(changes['added']) or 'none'}.",
+            *result.selection_warnings,
+            "",
+            "### Separately reviewable repository instruction snippet",
+            "Install only after reviewing the existing editor-specific instruction files.",
+            scaffold_service.repository_snippet(project),
             *(f"\n### {d.relative_path}\n\n```sh\n{d.content.rstrip()}\n```" for d in scripts),
+            *(
+                f"\n### {d.relative_path}\n\n{d.content}"
+                for d in docs
+                if include_docs and d not in scripts
+            ),
             "",
             "## Next Calls",
             "",
@@ -293,10 +341,20 @@ async def dispatch(
     project = as_str(arguments.get("project"))
     languages = as_str_list(arguments.get("languages"))
     dry_run = arguments.get("dry_run", True)
-    unknown = arguments.keys() - DEFINITIONS[0].inputSchema["properties"].keys()
-    if unknown or not isinstance(dry_run, bool):
+    properties = DEFINITIONS[0].inputSchema["properties"]
+    unknown = arguments.keys() - properties.keys()
+    options = arguments.get("options", {})
+    if (
+        unknown
+        or not isinstance(dry_run, bool)
+        or not isinstance(options, dict)
+        or options.keys() - properties["options"]["properties"].keys()
+        or not isinstance(options.get("preview_documents", False), bool)
+    ):
         ctx.status = "error"
-        return error("Check argument names and supply dry_run as a boolean. Nothing was written.")
+        return error(
+            "Check argument names, checkout options and boolean flags. Nothing was written."
+        )
     ctx.doc_path = project
 
     refusal = _authorize()
@@ -308,6 +366,8 @@ async def dispatch(
         "placeholders": as_str_map(arguments.get("placeholders")),
         "selected_rule_ids": as_str_set(arguments.get("rule_ids")),
         "workflow_ids": as_str_set(arguments.get("workflow_ids")),
+        "excluded_rule_ids": as_str_set(options.get("exclude_rule_ids")),
+        "components": options.get("components"),
     }
 
     try:
@@ -315,7 +375,7 @@ async def dispatch(
         names = await store.list_projects()
         if project in names:
             raise ProjectExists(project)
-        if any(normalize_project_name(n) == normalize_project_name(project) for n in names):
+        if conflicting_project(names, project) is not None:
             ctx.status = "error"
             ctx.error_code = "project_collision"
             return error(
@@ -323,7 +383,11 @@ async def dispatch(
             )
         if dry_run:
             ctx.preview_id = result.preview_id
-            return text(_preview_body(result, kwargs["placeholders"]))
+            return text(
+                _preview_body(
+                    result, kwargs["placeholders"], options.get("preview_documents", False)
+                )
+            )
         if arguments.get("preview_id") != result.preview_id:
             ctx.status = "error"
             ctx.error_code = "preview_required"

@@ -329,3 +329,66 @@ async def test_catalog_detail_for_unknown_pack_steers(store: StandardsStore):
     assert result is not None
     assert ctx.status == "error"
     assert "Available ids" in result[0].text
+
+
+async def test_exclusion_is_relative_to_defaults(store):
+    body, ctx = await call(
+        store,
+        project="billing",
+        languages=["python"],
+        placeholders={"python_package": "billing"},
+        options={"exclude_rule_ids": ["python:dod-mypy-strict"]},
+    )
+    assert ctx.status != "error"
+    assert "Effective rules: 97" in body
+    assert "python:annotate-every-function still requires strict mypy" in body
+    assert "Removed defaults: python:dod-mypy-strict" in body
+
+
+async def test_base_catalog_and_rule_lookup(store):
+    from templates_store import base_pack, load_packs
+    from tools.templates import _detail, _rule_detail
+
+    catalog = _detail("base")
+    assert all(rule.id in catalog for rule in base_pack().all_rules)
+    for pack in load_packs().values():
+        if pack.kind == "language":
+            detail = _detail(pack.id)
+            for rule in pack.all_rules:
+                assert rule.id in detail
+                if rule.locked:
+                    assert f"`{rule.id}`" in detail and rule.help_text and rule.example
+                    assert "locked" in detail.split(f"`{rule.id}`", 1)[1].splitlines()[0]
+                    assert _rule_detail(rule.id)
+
+
+async def test_scaffold_options_include_components_and_exact_markdown(store):
+    body, ctx = await call(
+        store,
+        project="component",
+        languages=["python"],
+        options={
+            "components": [
+                {
+                    "language": "python",
+                    "root": "services/api",
+                    "package": "api",
+                    "fast_test": "uv run pytest",
+                    "fast_evidence": "proposed",
+                }
+            ],
+            "preview_documents": True,
+        },
+    )
+    assert ctx.status != "error"
+    assert "services/api" in body and "Confirmed checkout components" in body
+    assert "uv run pytest" in body and "playbook_get_agents" in body
+
+
+async def test_scaffold_rejects_unrecognized_options(store):
+    body, ctx = await call(
+        store, project="invalid", languages=["typescript"], options={"undocumented_option": True}
+    )
+    assert ctx.status == "error"
+    assert "Nothing was written" in body
+    assert not await store.list_projects()

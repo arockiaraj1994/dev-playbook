@@ -30,7 +30,7 @@ DEFINITIONS: list[Tool] = [
             'Example: a user says "set up coding standards for this Spring Boot '
             'service" - call playbook_list_templates(), then '
             'playbook_scaffold_standards(project="billing", languages=["java"], '
-            'placeholders={"package":"com.example.billing"}, '
+            'placeholders={"java_package":"com.example.billing"}, '
             "dry_run=true) to show them what it would generate.\n\n"
             "Does not use: reading an existing project's standards (that is "
             "the playbook_get_* tools or playbook_find_standards)."
@@ -39,6 +39,10 @@ DEFINITIONS: list[Tool] = [
         inputSchema={
             "type": "object",
             "properties": {
+                "rule_id": {
+                    "type": "string",
+                    "description": "Fetch authored help and worked examples for a namespaced rule ID.",
+                },
                 "language": {
                     "type": "string",
                     "description": (
@@ -46,7 +50,7 @@ DEFINITIONS: list[Tool] = [
                         "pack id (e.g. 'java'). Omitted, returns the summary of "
                         "every pack."
                     ),
-                }
+                },
             },
             "required": [],
         },
@@ -67,7 +71,8 @@ def _summary() -> str:
     lines = ["# Standards templates", ""]
     lines.append(
         f"Every project also gets the **{base.title}** base pack "
-        f"(v{base.template_version}): {base.description.strip()}"
+        f"(v{base.template_version}): {base.description.strip()} "
+        f'{len(base.all_rules)} rules; detail: playbook_list_templates(language="base").'
     )
     lines.append("")
     lines.append("| id | language | version | rules | needs |")
@@ -92,16 +97,19 @@ def _summary() -> str:
 
 def _detail(language: str) -> str:
     try:
-        _base, packs = scaffold_service.resolve_packs([language])
+        pack = (
+            scaffold_service.get_base()
+            if language == "base"
+            else scaffold_service.resolve_packs([language])[1][0]
+        )
     except scaffold_service.ScaffoldError:
-        known = ", ".join(p.id for p in scaffold_service.list_languages())
+        known = ", ".join(["base", *(p.id for p in scaffold_service.list_languages())])
         return (
             f"No language pack with id '{language}'.\n"
             f"Available ids: {known or '(none installed)'}\n\n"
             "Call playbook_list_templates() with no argument for the full catalog."
         )
 
-    pack = packs[0]
     lines = [
         f"# {pack.title} {pack.language_version}".rstrip(),
         "",
@@ -140,7 +148,10 @@ def _detail(language: str) -> str:
         lines.append(f"### {contrib.section} - contributed into `{contrib.contributes_to}`")
         lines.append("")
         for rule in contrib.rules:
-            lines.append(f"- `{rule.id}` - {rule.title} [{rule.severity}]")
+            flags = (
+                " (locked)" if rule.locked else (" (off by default)" if not rule.default else "")
+            )
+            lines.append(f"- `{rule.id}` - {rule.title} [{rule.severity}]{flags}")
         lines.append("")
 
     if pack.gate:
@@ -153,9 +164,38 @@ def _detail(language: str) -> str:
         "",
         "## Next Calls",
         "",
-        f'- Preview: `playbook_scaffold_standards(project="<name>", '
-        f'languages=["{pack.id}"], placeholders={json.dumps({n: "<" + n + ">" for n in needs})}, dry_run=true)`',
+        (
+            "- The base pack is included automatically with any language preview."
+            if pack.kind == "base"
+            else f'- Preview: `playbook_scaffold_standards(project="<name>", '
+            f'languages=["{pack.id}"], placeholders={json.dumps({n: "<" + n + ">" for n in needs})}, dry_run=true)`'
+        ),
     ]
+    return "\n".join(lines)
+
+
+def _rule_detail(rule_id: str) -> str | None:
+    packs = [scaffold_service.get_base(), *scaffold_service.list_languages()]
+    rule = next((r for pack in packs for r in pack.all_rules if r.id == rule_id), None)
+    if rule is None:
+        return None
+    lines = [
+        f"# {rule.title}",
+        f"`{rule.id}` [{rule.severity}]",
+        "Locked" if rule.locked else "Optional selection",
+        "",
+        rule.body,
+    ]
+    if rule.help_text:
+        lines.extend(["", rule.help_text])
+    if rule.example:
+        for label, content in (("Avoid", rule.example.bad), ("Use", rule.example.good)):
+            if content:
+                lines.extend(["", label, f"```{rule.example.lang}", content, "```"])
+        if rule.example.caption:
+            lines.append(rule.example.caption)
+    else:
+        lines.extend(["", "No authored example is available yet."])
     return "\n".join(lines)
 
 
@@ -164,6 +204,14 @@ async def dispatch(
 ) -> list[TextContent] | None:
     if name != NAME:
         return None
+    if rule_id := as_str(arguments.get("rule_id")):
+        detail = _rule_detail(rule_id)
+        if detail is None:
+            ctx.status = "error"
+            return error(
+                f"Unknown rule ID: {rule_id}. Call playbook_list_templates for available packs."
+            )
+        return text(detail)
     language = as_str(arguments.get("language"))
     if not POLICY.scaffold_enabled:
         body = _detail(language) if language else _summary()

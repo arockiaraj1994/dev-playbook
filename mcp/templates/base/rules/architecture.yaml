@@ -54,8 +54,9 @@ rules:
     locked: true
     title: Lower layers must not import higher layers
     body: >-
-      Every language section below states its direction. Nothing may depend
-      outward against it, and no module may reach around a layer to skip one.
+      Confirm the component's actual boundaries and dependency direction.
+      In a layered component, dependencies must follow that direction and
+      honor its established boundaries.
     help: >-
       Layering only buys you anything if it holds in one direction. Once a lower layer
       imports a higher one, the lower layer can no longer be tested or reused without

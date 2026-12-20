@@ -61,7 +61,7 @@ gate: gates/scripts/verify-java.sh   # required for a language pack
 description: >-
   One or two lines shown under the title.
 placeholders:                # names the user must supply; "project" is implicit
-  - package
+  - java_package
 ```
 
 `template_version` is what makes update detection possible: it is recorded on
@@ -99,10 +99,10 @@ rules:
     default: true              # pre-ticked in the picker (default: true)
     locked: false              # true = cannot be unticked (implies default)
     source: OWASP C2           # optional attribution, shown in the rule table
-    help: >-                   # optional long-form help, wizard picker only
+    help: >-                   # optional long-form help, wizard picker and rule-ID lookup
       A secret in source is a secret in every clone, fork and CI log, and git
       history keeps it long after the line is deleted.
-    example:                   # optional worked pair, wizard picker only
+    example:                   # optional worked pair, wizard picker and rule-ID lookup
       lang: python             # fence hint; defaults to the pack's language
       caption: ...             # optional one-line framing
       bad: |
@@ -142,7 +142,7 @@ rules:
 ### Writing a rule title
 
 The `title` appears twice: as the checkbox label in the wizard, and as the bold
-lead-in in the generated markdown (`- **<title>.** <body>`). Write it so a
+lead-in in the generated Markdown, followed by the namespaced ID, severity and rule body. Write it so a
 mid-level developer reads it once and knows what to do:
 
 - **State the action**, don't name the concept. "Don't expose internal classes to
@@ -160,10 +160,10 @@ A test enforces the length and word-count limits over every bundled pack.
 
 ### Writing rule help
 
-`help` and `example` are **wizard-only**. They are shown in the rule picker's help
-popup and are never rendered into a generated document — `body` is what ships, and
-`source_hash` provenance depends on that output not moving. A byte-identity test
-enforces this.
+`help` and `example` are shown in the rule picker's help popup and returned by
+`playbook_list_templates(rule_id="pack:rule")`. They stay out of generated project
+documents; their additional context does not change `source_hash`. A
+byte-identity test enforces this.
 
 The popup falls back to the rule's own `body` when `help` is absent, so a pack
 without help still renders correctly; the affordance is never dead. Write:
@@ -177,8 +177,9 @@ without help still renders correctly; the affordance is never dead. Write:
   language-neutral, so they use `text` with pseudocode or shell.
 
 Coverage is enforced per pack: rules in `base`, `java`, `typescript` and `python`
-must all carry `help`. `go`, `kotlin` and `rust` are listed as exempt in
-`_PACKS_WITHOUT_HELP` in `tests/test_templates.py` until they are authored.
+must all carry `help`. For Go, Kotlin and Rust, locked rules require authored help and an example.
+Remaining optional rules continue to use the explicit fallback until examples
+are authored.
 
 ### The `label:` key
 
@@ -247,7 +248,24 @@ Always available:
 
 Every other name in a pack's `placeholders` must be supplied by the caller. An
 unresolved placeholder anywhere in the output aborts scaffolding, so a pack can
-never write a literal `{{package}}` into somebody's standards.
+never write a literal `{{java_package}}` into somebody's standards. Java and
+Kotlin have independent package values (`java_package` and `kotlin_package`);
+the old shared `package` input is accepted for compatible existing clients.
+
+Scaffolding can receive component descriptions with repository-relative root,
+manifest, package, toolchain, existing layout or explicitly selected ports and
+adapters, layout notes, fast test and CI commands. Each command group has
+proposed/found-in-CI/actually-run evidence plus a reference or result. Existing
+layout components do not automatically select the layered architecture rules.
+The reviewed component descriptions appear in ARCHITECTURE.md and affect the
+preview ID.
+
+Rendered rule bullets carry the namespaced ID and severity. Locking controls
+selection; hard rules are obligations and soft rules are recommendations.
+The template catalog exposes the base pack and per-rule help/examples.
+The MCP tool groups component descriptions, detailed previews and default exclusions
+in the optional `options` object. `options.exclude_rule_ids` subtracts optional rules from defaults; `rule_ids` remains
+an allowlist. The preview reports effective changes and warnings.
 
 ## What a composition must produce
 

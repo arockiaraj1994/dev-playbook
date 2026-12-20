@@ -63,10 +63,11 @@
 
   <div class="card" style="padding:1.25rem;margin-bottom:16px">
     <h2 class="card-heading">Template values</h2>
-    <p class="se-hint" style="margin:0 0 1rem">Substituted into the generated documents.</p>
+    <p class="se-hint" style="margin:0 0 1rem">Values for template examples; leave blank to use the first matching component's package or module.</p>
     {% set seen = [] %}
     {% set ph_hints = {
-      "package": "com.example.app",
+      "java_package": "com.example.java",
+      "kotlin_package": "com.example.kotlin",
       "python_package": "payments_api",
       "module": "github.com/acme/payments",
       "crate": "payments_api"
@@ -76,7 +77,7 @@
       <div class="se-field placeholder-field" data-name="{{ p }}" hidden>
         <label for="ph_{{ p }}">{{ p }}</label>
         <input type="text" id="ph_{{ p }}" data-ph-name="{{ p }}"
-               value="{{ state.placeholders.get(p, '') }}"
+               value="{{ state.placeholders.get(p, state.placeholders.get('package', '') if p in ['java_package', 'kotlin_package'] else '') }}"
                placeholder="{{ ph_hints.get(p, '') }}"
                autocomplete="off" spellcheck="false">
       </div>
@@ -87,6 +88,40 @@
     </p>
   </div>
 
+  <div class="card" style="padding:1.25rem;margin-bottom:16px">
+    <h2 class="card-heading">Checkout components</h2>
+    <p class="se-hint">Describe each language component from the checkout. Use existing layout by default. Leave unconfirmed details blank.</p>
+    <input type="hidden" name="components" id="component-data" value="{{ state.components | tojson | forceescape }}">
+    <div id="component-list"></div>
+    <template id="component-template">
+      <fieldset class="card" style="padding:1rem;margin-bottom:1rem">
+        <legend data-component-title></legend>
+        <button type="button" class="btn btn-ghost btn-sm" data-remove>Remove component</button>
+        {% for key, label, hint in [
+          ('root','Component root','services/api or .'),
+          ('manifest','Manifest path','services/api/pyproject.toml'),
+          ('package','Package / module / crate','Actual import or package name'),
+          ('toolchain','Toolchain','Version and package manager'),
+          ('layout_notes','Actual directory/module boundaries','Source roots and existing dependency direction'),
+          ('fast_test','Fast test command','Run from the component root'),
+          ('fast_reference','Fast test reference or result','CI file or recorded command result'),
+          ('ci_checks','Required CI commands','All required checks for this component'),
+          ('ci_reference','CI reference or result','CI file and job or recorded result')
+        ] %}
+        <label class="se-field">{{ label }}<input type="text" data-field="{{ key }}" placeholder="{{ hint }}" autocomplete="off"></label>
+        {% endfor %}
+        <label class="se-field">Layout
+          <select data-field="layout"><option value="existing">Existing layout</option><option value="ports-and-adapters">Ports and adapters</option></select>
+        </label>
+        {% for key, label in [('fast_evidence','Fast test evidence'), ('ci_evidence','CI evidence')] %}
+        <label class="se-field">{{ label }}
+          <select data-field="{{ key }}"><option value="proposed">Proposed / unverified</option><option value="found in CI">Found in CI</option><option value="actually run">Actually run</option></select>
+        </label>
+        {% endfor %}
+      </fieldset>
+    </template>
+    <div id="component-add"></div>
+  </div>
   {{ wiz.nav(back_action, next_label) }}
 </form>
 {% endif %}
@@ -119,7 +154,7 @@
       if (needed[name]) {
         f.hidden = false;
         input.name = 'placeholder_' + input.getAttribute('data-ph-name');
-        input.required = true;
+        input.required = false;
         shown++;
       } else {
         f.hidden = true;
@@ -130,10 +165,58 @@
     if (none) none.hidden = shown > 0;
   }
 
+  var data = document.getElementById('component-data');
+  var list = document.getElementById('component-list');
+  var add = document.getElementById('component-add');
+  var template = document.getElementById('component-template');
+
+  function checkedLanguages() {
+    return Array.from(document.querySelectorAll('.lang-check:checked')).map(function (cb) { return cb.value; });
+  }
+  function addComponent(language, values) {
+    var row = template.content.firstElementChild.cloneNode(true);
+    row.dataset.language = language;
+    row.querySelector('[data-component-title]').textContent = language;
+    row.querySelectorAll('[data-field]').forEach(function (field) {
+      if (values && values[field.dataset.field]) field.value = values[field.dataset.field];
+    });
+    row.querySelector('[data-remove]').addEventListener('click', function () { row.remove(); syncComponents(); });
+    list.appendChild(row);
+  }
+  function syncComponents() {
+    var languages = checkedLanguages();
+    list.querySelectorAll('fieldset').forEach(function (row) {
+      if (!languages.includes(row.dataset.language)) row.remove();
+    });
+    add.replaceChildren();
+    languages.forEach(function (language) {
+      if (!Array.from(list.children).some(function (row) { return row.dataset.language === language; })) addComponent(language);
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-ghost btn-sm';
+      button.textContent = 'Add ' + language + ' component';
+      button.addEventListener('click', function () { addComponent(language); });
+      add.appendChild(button);
+    });
+  }
+  try {
+    (JSON.parse(data.value) || []).forEach(function (item) { addComponent(item.language, item); });
+  } catch (_) {}
   form.addEventListener('change', function (e) {
-    if (e.target.classList.contains('lang-check')) sync();
+    if (e.target.classList.contains('lang-check')) {
+      sync();
+      syncComponents();
+    }
+  });
+  form.addEventListener('submit', function () {
+    data.value = JSON.stringify(Array.from(list.children).map(function (row) {
+      var value = {language: row.dataset.language};
+      row.querySelectorAll('[data-field]').forEach(function (field) { value[field.dataset.field] = field.value; });
+      return value;
+    }));
   });
   sync();
+  syncComponents();
 })();
 </script>
 {% endblock %}

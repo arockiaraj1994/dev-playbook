@@ -21,6 +21,7 @@
    state and Back can re-enter any earlier step intact. #}
 {% macro carry(state, skip="") %}
   {% for step in state.visited %}<input type="hidden" name="visited" value="{{ step }}">{% endfor %}
+  {% if skip != "identity" %}<input type="hidden" name="components" value="{{ state.components | tojson | forceescape }}">{% endif %}
   {% if "project" != skip and "identity" != skip %}<input type="hidden" name="project" value="{{ state.project }}">{% endif %}
   {% if "languages" != skip and "identity" != skip %}
     {% for lang in state.languages %}<input type="hidden" name="language" value="{{ lang }}">{% endfor %}
@@ -67,7 +68,7 @@
     <span class="rule-body">
       <span class="rule-title">{{ rule.title }}</span>
       <span class="badge badge-{{ rule.severity }}">{{ rule.severity }}</span>
-      {% if rule.locked %}<span class="badge badge-locked">required</span>{% endif %}
+      {% if rule.locked %}<span class="badge badge-locked">locked</span>{% endif %}
       {% if rule.source %}<span class="rule-source">{{ rule.source }}</span>{% endif %}
       <span class="rule-text">{{ rule.body }}</span>
     </span>

@@ -6,7 +6,7 @@ tags: [java, standards, style]
 
 # Java standards - {{project}}
 
-Baseline: **Java 21**, root package `{{package}}`. Where this document is silent,
+Baseline: **Java 21**, root package `{{java_package}}`. Where this document is silent,
 the [Google Java Style Guide](https://google.github.io/styleguide/javaguide.html)
 applies.
 
@@ -26,7 +26,7 @@ One top-level class per file, named exactly as the file.
 
 | Thing | Convention | Example |
 | --- | --- | --- |
-| Package | lowercase, no underscores | `{{package}}.domain` |
+| Package | lowercase, no underscores | `{{java_package}}.domain` |
 | Class / interface | UpperCamelCase noun | `PaymentRequest` |
 | Method | lowerCamelCase verb phrase | `submitPayment` |
 | Constant | UPPER_SNAKE_CASE | `MAX_RETRIES` |

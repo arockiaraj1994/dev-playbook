@@ -66,7 +66,7 @@
 
     metaEl.textContent = "";
     var bits = [rule.severity];
-    if (rule.locked) bits.push("required");
+    if (rule.locked) bits.push("locked");
     bits.push(rule.rule_id);
     if (rule.source) bits.push(rule.source);
     metaEl.appendChild(el("span", null, bits.join("  ·  ")));

@@ -1,6 +1,8 @@
 contributes_to: ARCHITECTURE.md
 section: Rust
 section_intro: |
+  The following ports-and-adapters structure is an example for components that use or explicitly choose it. Preserve the confirmed layout of existing components.
+
   Crate: `{{crate}}`.
 
   ### Modules
@@ -39,7 +41,6 @@ rules:
   - id: domain-has-no-io
     group: dependency
     severity: hard
-    locked: true
     title: Keep I/O out of the domain module
     body: >-
       `domain` must not depend on a database driver, an HTTP client, `std::fs` or
@@ -49,7 +50,6 @@ rules:
   - id: dependencies-point-inward
     group: dependency
     severity: hard
-    locked: true
     title: Adapters may use the domain, never the reverse
     body: >-
       `adapters` may use `application`; `application` may use `domain`. Never the

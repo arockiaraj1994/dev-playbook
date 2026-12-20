@@ -1,6 +1,8 @@
 contributes_to: ARCHITECTURE.md
 section: Go
 section_intro: |
+  The following ports-and-adapters structure is an example for components that use or explicitly choose it. Preserve the confirmed layout of existing components.
+
   Module: `{{module}}`.
 
   ### Packages
@@ -37,7 +39,6 @@ rules:
   - id: domain-has-no-io
     group: dependency
     severity: hard
-    locked: true
     title: Keep I/O out of the domain package
     body: >-
       `internal/domain` must not import `net/http`, `database/sql`, `os` or any
@@ -46,7 +47,6 @@ rules:
   - id: dependencies-point-inward
     group: dependency
     severity: hard
-    locked: true
     title: Adapters may use the domain, never the reverse
     body: >-
       `adapters` may import `application`; `application` may import `domain`.

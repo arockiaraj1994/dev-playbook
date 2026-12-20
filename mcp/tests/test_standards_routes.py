@@ -936,3 +936,66 @@ async def test_review_rejects_stale_preview_and_normalized_collision(app_admin):
     assert conflict.status_code == 400
     assert "already exists" in conflict.text
     assert "My_Trip" not in await standards.list_projects()
+
+
+async def test_wizard_reviews_component_evidence_and_binds_it_to_preview(app_admin):
+    app, standards = app_admin
+    client = _client(app)
+    csrf = _login(client, "admin", "adminpw")
+    component = {
+        "language": "python",
+        "root": "services/api",
+        "manifest": "services/api/pyproject.toml",
+        "package": "api",
+        "layout_notes": "flat modules",
+        "fast_test": "uv run pytest tests",
+        "fast_evidence": "found in CI",
+        "fast_reference": ".github/workflows/ci.yml",
+    }
+    data = {
+        "_csrf": csrf,
+        "project": "component-example",
+        "language": ["python"],
+        "components": json.dumps([component]),
+    }
+    assert client.post("/dashboard/standards/new-project/rules/base", data=data).status_code == 200
+    response = client.post("/dashboard/standards/new-project/review", data=data)
+    assert response.status_code == 200
+    assert "services/api/pyproject.toml" in response.text and "uv run pytest tests" in response.text
+    reviewed = _reviewed_state(client, data)
+    component["fast_test"] = "uv run pytest changed"
+    stale = client.post(
+        "/dashboard/standards/new-project/create",
+        data={**reviewed, "components": json.dumps([component])},
+    )
+    assert stale.status_code == 409
+    assert "component-example" not in await standards.list_projects()
+
+
+@pytest.mark.parametrize(
+    "components",
+    [
+        "not json",
+        json.dumps({"language": "python"}),
+        json.dumps(["python"]),
+        json.dumps([{"language": "python", "root": 5}]),
+        json.dumps([{"language": "python", "unknown": "x"}]),
+        json.dumps([{"language": "python", "root": "../outside"}]),
+    ],
+)
+async def test_wizard_rejects_malformed_components_without_crashing(app_admin, components):
+    app, standards = app_admin
+    client = _client(app)
+    csrf = _login(client, "admin", "adminpw")
+    data = {
+        "_csrf": csrf,
+        "project": "malformed",
+        "language": ["python"],
+        "placeholder_python_package": "service",
+        "components": components,
+    }
+    for step in ("rules/base", "rules/python", "review"):
+        response = client.post(f"/dashboard/standards/new-project/{step}", data=data)
+        assert response.status_code in (200, 400), (step, response.status_code)
+        assert response.status_code != 200 or step != "review"
+    assert "malformed" not in await standards.list_projects()

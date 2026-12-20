@@ -5,8 +5,10 @@ title: Definition of Done - {{project}}
 description: Build, test and security gates that must pass before a task is complete.
 tags: [definition-of-done, gates]
 intro: |
-  A task is done when every applicable item below is true, not when the code
-  runs locally. Language-specific gates are listed under their own heading.
+  Record local verification, required CI evidence and human review separately.
+  Every required check that has not run remains unverified, with a reason.
+  Report the commands, results, and component roots; reviewers decide approval.
+  Language-specific gates are listed under their own heading.
 groups:
   - id: mechanical
     title: Mechanical
@@ -224,7 +226,7 @@ rules:
     group: git
     severity: hard
     title: Approved by a reviewer and checks are green
-    body: At least one approval, and every required status check passing.
+    body: Record observed CI status and human review approval separately. An unrun check or absent approval remains pending; the coding agent cannot approve its own work.
     help: >-
       The two halves catch different things: a reviewer catches what the machine cannot
       judge, such as whether this is the right change at all, and the checks catch what

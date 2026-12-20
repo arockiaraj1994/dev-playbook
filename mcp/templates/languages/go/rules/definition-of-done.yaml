@@ -17,6 +17,14 @@ rules:
     body: >-
       `go test -race -count=1 ./...` is green. `-count=1` defeats the test cache,
       so the result is real.
+    help: >-
+      Run the race detector on supported Go targets and report unsupported targets as pending.
+    example:
+      lang: bash
+      bad: |
+        go test ./... # no race detector
+      good: |
+        go test -race -count=1 ./...
 
   - id: dod-exported-documented
     group: correctness

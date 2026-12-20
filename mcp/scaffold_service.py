@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import re
+from pathlib import PurePosixPath
 
 from standards_scanner import _extract_description, _extract_title, _parse_frontmatter
 from standards_store import StandardsStore, _frontmatter_text
@@ -75,10 +76,17 @@ class MissingPlaceholders(ScaffoldError):
 
 
 class ScaffoldResult:
-    def __init__(self, project: str, packs: list[Pack], documents: list[RenderedDoc]) -> None:
+    def __init__(
+        self,
+        project: str,
+        packs: list[Pack],
+        documents: list[RenderedDoc],
+        components: list[dict[str, str]] | None = None,
+    ) -> None:
         self.project = project
         self.packs = packs
         self.documents = documents
+        self.components = components or []
 
     @property
     def preview_id(self) -> str:
@@ -92,6 +100,48 @@ class ScaffoldResult:
             ],
         ]
         return hashlib.sha256(json.dumps(manifest).encode()).hexdigest()
+
+    @property
+    def rule_changes(self) -> dict[str, list[str]]:
+        defaults = {rid for pack in self.packs for rid in pack.default_rule_ids()}
+        locked = {rid for pack in self.packs for rid in pack.locked_rule_ids()}
+        effective = {rid for doc in self.documents for rid in doc.rule_ids}
+        return {
+            "effective": sorted(effective),
+            "removed": sorted(defaults - effective),
+            "added": sorted(effective - defaults),
+            "locked": sorted(locked),
+        }
+
+    @property
+    def selection_warnings(self) -> list[str]:
+        changes = self.rule_changes
+        warnings = []
+        if (
+            "python:dod-mypy-strict" in changes["removed"]
+            and "python:annotate-every-function" in changes["effective"]
+        ):
+            warnings.append(
+                "python:dod-mypy-strict was removed from the checklist, but locked "
+                "python:annotate-every-function still requires strict mypy."
+            )
+        effective = set(changes["effective"])
+        for pack in self.languages:
+            components = [c for c in self.components if c["language"] == pack.id]
+            if not components or any(c["layout"] != "existing" for c in components):
+                continue
+            architecture = {
+                r.id
+                for contribution in pack.contributions
+                if contribution.contributes_to == "ARCHITECTURE.md"
+                for r in contribution.rules
+            }
+            if effective & architecture:
+                warnings.append(
+                    f"{pack.title} uses existing layout but has selected architecture "
+                    "rules; confirm those rules fit the component's actual boundaries."
+                )
+        return warnings
 
     @property
     def document_count(self) -> int:
@@ -222,16 +272,175 @@ def _placeholder_values(
     return values
 
 
+def repository_snippet(project: str) -> str:
+    """Standalone instruction block for the owner to review before installing."""
+    return (
+        f"# Repository guidance for {project}\n\n"
+        f"Use project `{project}` from the repository root and its nested directories. "
+        "Read the closest local instructions for each changed path.\n"
+        f'- Read `playbook_get_agents(project="{project}")` and '
+        f'`playbook_get_guardrails(project="{project}")`.\n'
+        f'- Match the task with `playbook_get_workflow(project="{project}", intent="...")`.\n'
+        f'- Read `playbook_get_standards(project="{project}", language="...")` '
+        "for the changed language and relevant patterns.\n"
+        f'- Read `playbook_get_gates(project="{project}")`, confirm the component\'s '
+        "actual CI commands, and report all unrun checks as unverified.\n"
+    )
+
+
 def preview(
     language_ids: list[str],
     project: str,
     placeholders: dict[str, str] | None = None,
     selected_rule_ids: set[str] | None = None,
     workflow_ids: set[str] | None = None,
+    excluded_rule_ids: set[str] | None = None,
+    components: list[dict] | None = None,
 ) -> list[RenderedDoc]:
     """Render without writing. Used by tests, the wizard's review step, and any
     caller wanting a dry run."""
-    return prepare(language_ids, project, placeholders, selected_rule_ids, workflow_ids).documents
+    return prepare(
+        language_ids,
+        project,
+        placeholders,
+        selected_rule_ids,
+        workflow_ids,
+        excluded_rule_ids,
+        components,
+    ).documents
+
+
+COMPONENT_FIELDS = (
+    "language",
+    "root",
+    "manifest",
+    "package",
+    "toolchain",
+    "layout",
+    "layout_notes",
+    "fast_test",
+    "fast_evidence",
+    "fast_reference",
+    "ci_checks",
+    "ci_evidence",
+    "ci_reference",
+)
+EVIDENCE_LEVELS = ("proposed", "found in CI", "actually run")
+
+
+def normalize_components(
+    components: list[dict] | None, languages: list[str]
+) -> list[dict[str, str]]:
+    """Validate component descriptions; commands are stored as guidance, never executed."""
+    if components is None:
+        return []
+    if not isinstance(components, list):
+        raise ScaffoldError("Components must be a list.")
+    result = []
+    seen = set()
+    for raw in components:
+        if not isinstance(raw, dict) or any(key not in COMPONENT_FIELDS for key in raw):
+            raise ScaffoldError("Invalid component fields.")
+        if any(not isinstance(value, str) for value in raw.values()):
+            raise ScaffoldError("Component fields must be strings.")
+        item = {field: raw.get(field, "").strip() for field in COMPONENT_FIELDS}
+        if item["language"] not in languages:
+            raise ScaffoldError("A component must use a selected language.")
+        item["layout"] = item["layout"] or "existing"
+        if item["layout"] not in ("existing", "ports-and-adapters"):
+            raise ScaffoldError("Choose existing layout or ports and adapters.")
+        for field in ("root", "manifest"):
+            path = PurePosixPath(item[field])
+            if path.is_absolute() or ".." in path.parts or "\\" in item[field]:
+                raise ScaffoldError("Component paths must be relative to the repository.")
+        if item["root"]:
+            item["root"] = str(PurePosixPath(item["root"]))
+            key = (item["language"], item["root"])
+            if key in seen:
+                raise ScaffoldError("Choose each language/component root once.")
+            seen.add(key)
+        for name, command in (("fast", "fast_test"), ("ci", "ci_checks")):
+            evidence = f"{name}_evidence"
+            item[evidence] = item[evidence] or "proposed"
+            if item[evidence] not in EVIDENCE_LEVELS:
+                raise ScaffoldError("Unknown evidence status.")
+            if item[evidence] != "proposed" and (
+                not item[command] or not item[f"{name}_reference"]
+            ):
+                raise ScaffoldError("Found/run commands require a CI reference or recorded result.")
+        result.append(item)
+    return result
+
+
+def component_placeholders(
+    placeholders: dict[str, str], components: list[dict[str, str]], languages: list[Pack]
+) -> dict[str, str]:
+    inputs = dict(placeholders)
+    # When a pack has several components, examples use the explicitly layered
+    # component's package if present. The component table retains every package.
+    for component in sorted(components, key=lambda c: c["layout"] != "ports-and-adapters"):
+        pack = next(p for p in languages if p.id == component["language"])
+        for name in pack.placeholders:
+            if component["package"] and not inputs.get(name):
+                inputs[name] = component["package"]
+    for lang in ("java", "kotlin"):
+        if inputs.get("package"):
+            inputs.setdefault(f"{lang}_package", inputs["package"])
+    return inputs
+
+
+def default_component_rules(pack: Pack, components: list[dict[str, str]]) -> set[str]:
+    defaults = pack.default_rule_ids()
+    applicable = [c for c in components if c["language"] == pack.id]
+    if applicable and all(c["layout"] == "existing" for c in applicable):
+        defaults -= {
+            r.id
+            for contribution in pack.contributions
+            if contribution.contributes_to == "ARCHITECTURE.md"
+            for r in contribution.rules
+        }
+    return defaults
+
+
+def _component_markdown(components: list[dict[str, str]]) -> str:
+    def display(value: str) -> str:
+        return value.replace("\n", " / ").replace("|", "\\|") if value else "Unknown / unverified"
+
+    lines = [
+        "## Confirmed checkout components",
+        "",
+        "Use the component whose root contains the changed path (prefer the most specific root). "
+        "Component details override generic layout examples and their illustrative package names. Commands are evidence only "
+        "at the recorded status; unknown or unrun required checks remain unverified.",
+        "",
+    ]
+    for component in components:
+        lines.extend(
+            [
+                f"### {component['language']} — {display(component['root'])}",
+                "",
+                "| Field | Value |",
+                "| --- | --- |",
+                *[
+                    f"| {label} | {display(component[field])} |"
+                    for label, field in (
+                        ("Manifest", "manifest"),
+                        ("Package / module", "package"),
+                        ("Toolchain", "toolchain"),
+                        ("Layout", "layout"),
+                        ("Actual directory/module boundaries", "layout_notes"),
+                        ("Fast test", "fast_test"),
+                        ("Fast test evidence", "fast_evidence"),
+                        ("Fast test reference/result", "fast_reference"),
+                        ("Required CI checks", "ci_checks"),
+                        ("CI evidence", "ci_evidence"),
+                        ("CI reference/result", "ci_reference"),
+                    )
+                ],
+                "",
+            ]
+        )
+    return "\n".join(lines)
 
 
 def prepare(
@@ -240,16 +449,44 @@ def prepare(
     placeholders: dict[str, str] | None = None,
     selected_rule_ids: set[str] | None = None,
     workflow_ids: set[str] | None = None,
+    excluded_rule_ids: set[str] | None = None,
+    components: list[dict] | None = None,
 ) -> ScaffoldResult:
     """Validate and render once so the saved bytes match the reviewed manifest."""
     if not is_valid_project_name(project):
         raise InvalidProjectName(project)
 
     base, language_list = resolve_packs(languages)
-    values = _placeholder_values(base, language_list, project, placeholders)
-    selection = resolve_selection([base, *language_list], selected_rule_ids)
+    component_list = normalize_components(components, languages)
+    inputs = component_placeholders(placeholders or {}, component_list, language_list)
+    values = _placeholder_values(base, language_list, project, inputs)
+    packs = [base, *language_list]
+    if excluded_rule_ids is not None and selected_rule_ids is not None:
+        raise ScaffoldError(
+            "Use either rule_ids (allowlist) or exclude_rule_ids (defaults minus exclusions)."
+        )
+    if selected_rule_ids is None:
+        defaults = {rid for pack in packs for rid in default_component_rules(pack, component_list)}
+        known = {rule.id for pack in packs for rule in pack.all_rules}
+        if unknown := (excluded_rule_ids or set()) - known:
+            raise InvalidSelection(unknown)
+        selected_rule_ids = defaults - (excluded_rule_ids or set())
+    selection = resolve_selection(packs, selected_rule_ids)
     workflows = resolve_workflows(base, workflow_ids)
     documents = compose(base, language_list, selection, workflows, values)
+    if component_list:
+        documents = [
+            RenderedDoc(
+                d.relative_path,
+                d.content.rstrip() + "\n\n" + _component_markdown(component_list) + "\n",
+                d.is_executable,
+                d.rule_ids,
+                d.pack,
+            )
+            if d.relative_path == "ARCHITECTURE.md"
+            else d
+            for d in documents
+        ]
 
     # Catch a pack that references a placeholder it never declared, rather than
     # writing "{{package}}" into someone's standards.
@@ -259,7 +496,7 @@ def prepare(
     if leftover:
         raise MissingPlaceholders(leftover)
 
-    return ScaffoldResult(project, [base, *language_list], documents)
+    return ScaffoldResult(project, [base, *language_list], documents, component_list)
 
 
 async def save(store: StandardsStore, result: ScaffoldResult, actor: str | None = None) -> None:
@@ -286,8 +523,18 @@ async def scaffold_project(
     selected_rule_ids: set[str] | None = None,
     workflow_ids: set[str] | None = None,
     actor: str | None = None,
+    excluded_rule_ids: set[str] | None = None,
+    components: list[dict] | None = None,
 ) -> ScaffoldResult:
-    result = prepare(languages, project, placeholders, selected_rule_ids, workflow_ids)
+    result = prepare(
+        languages,
+        project,
+        placeholders,
+        selected_rule_ids,
+        workflow_ids,
+        excluded_rule_ids,
+        components,
+    )
     await save(store, result, actor)
     return result
 

@@ -20,7 +20,7 @@ it. Fix root causes, not symptoms.
 | --- | --- |
 | `./INDEX.md` | Task phrase to document map |
 | `./ARCHITECTURE.md` | Module boundaries and dependency rules |
-| `./guardrails.md` | Always-on MUST / MUST NOT rules |
+| `./guardrails.md` | Always-on required and recommended rules |
 | `./git.md` | Branching, commits, review and release |
 | `./gates/definition-of-done.md` | Build, test and security gates |
 | `./glossary.md` | Domain terms |
@@ -32,9 +32,10 @@ it. Fix root causes, not symptoms.
 | --- | --- |
 {{language_doc_rows}}
 
-**Read `./guardrails.md` and the anti-patterns document for the language you
-are touching before writing code. Read `./ARCHITECTURE.md` before creating any new
-file or module.**
+**Start with `playbook_get_agents(project="{{project}}")` and
+`playbook_get_guardrails(project="{{project}}")`. Read the matched workflow and
+the standards for the language of each changed path. Use the confirmed
+component details in ARCHITECTURE.md before creating any file or module.**
 
 ### Precedence
 

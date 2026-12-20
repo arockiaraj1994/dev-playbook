@@ -11,9 +11,9 @@ tags: [pattern, repository, persistence, kotlin]
 ## Structure
 
 ```
-{{package}}/application/port/PaymentRepository.kt   <- interface (inward)
-{{package}}/adapter/outbound/DbPaymentRepository.kt <- implementation
-{{package}}/adapter/outbound/PaymentRow.kt          <- storage shape
+{{kotlin_package}}/application/port/PaymentRepository.kt   <- interface (inward)
+{{kotlin_package}}/adapter/outbound/DbPaymentRepository.kt <- implementation
+{{kotlin_package}}/adapter/outbound/PaymentRow.kt          <- storage shape
 ```
 
 ## Canonical example
