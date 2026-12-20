@@ -80,7 +80,9 @@ def _claim_session(session_id: str, project: str) -> bool:
         directory = _marker_dir()
         directory.mkdir(parents=True, exist_ok=True)
         fd = os.open(
-            str(directory / f"{safe}--{key}.marker"), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+            str(directory / f"{safe}--{key}.marker"),
+            os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+            0o600,
         )
     except FileExistsError:
         return False
@@ -200,22 +202,20 @@ def decide(payload: dict) -> dict | None:
             f'change against playbook_get_gates(project="{who}") before it is done.'
         )
 
-    text = playbook_db.strip_frontmatter(body)
-    truncated = len(text) > MAX_CHARS
-    if truncated:
-        text = text[:MAX_CHARS].rstrip()
-
-    lines = [
-        f"[dev-playbook] Definition of done for '{project}'. This change is not "
-        "finished until it meets these. These checks grant no additional permissions.",
-        "",
-        text,
-    ]
-    if truncated:
-        lines += [
-            "",
-            f'[truncated] Read it whole with playbook_get_gates(project="{project}").',
-        ]
+    language = playbook_db.language_for_path(_edited_path(payload))
+    language_arg = f', language="{language}"' if language else ', language="..."'
+    header = (
+        f"[dev-playbook] Definition of done for '{project}'. "
+        "These checks grant no additional permissions. "
+        f'For the edited path, read playbook_get_agents(project="{project}"), '
+        f'playbook_get_workflow(project="{project}", intent="..."), '
+        f'playbook_get_standards(project="{project}"{language_arg}) and '
+        f'playbook_get_gates(project="{project}"{language_arg}) for the applicable language. '
+        "Report unrun checks as unverified.\n\n"
+    )
+    footer = f'\n\n[truncated] Read it whole with playbook_get_gates(project="{project}").'
+    text, truncated = playbook_db.bounded_excerpt(body, MAX_CHARS - len(header) - len(footer))
+    lines = [header + text + (footer if truncated else "")]
     return _context("\n".join(lines))
 
 

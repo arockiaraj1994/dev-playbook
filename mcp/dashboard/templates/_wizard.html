@@ -20,8 +20,9 @@
 {# Every step posts the whole selection forward, so the wizard needs no server
    state and Back can re-enter any earlier step intact. #}
 {% macro carry(state, skip="") %}
-  {% if "project" != skip %}<input type="hidden" name="project" value="{{ state.project }}">{% endif %}
-  {% if "languages" != skip %}
+  {% for step in state.visited %}<input type="hidden" name="visited" value="{{ step }}">{% endfor %}
+  {% if "project" != skip and "identity" != skip %}<input type="hidden" name="project" value="{{ state.project }}">{% endif %}
+  {% if "languages" != skip and "identity" != skip %}
     {% for lang in state.languages %}<input type="hidden" name="language" value="{{ lang }}">{% endfor %}
     {% for name, value in state.placeholders.items() %}
     <input type="hidden" name="placeholder_{{ name }}" value="{{ value }}">

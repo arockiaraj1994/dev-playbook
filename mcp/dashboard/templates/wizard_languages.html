@@ -27,6 +27,7 @@
 {% else %}
 <form method="post" action="{{ next_action }}" id="wizard-form">
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  {{ wiz.carry(state, skip="identity") }}
 
   <div class="card" style="padding:1.25rem;margin-bottom:16px">
     <div class="se-field">

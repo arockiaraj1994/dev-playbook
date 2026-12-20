@@ -17,6 +17,7 @@
 <form method="post" action="/dashboard/standards/new-project/create">
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
   {{ wiz.carry(state) }}
+  <input type="hidden" name="preview_id" value="{{ result.preview_id }}">
 
   <div class="card" style="padding:1.25rem;margin-bottom:16px">
     <div class="review-head">

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from mcp.types import TextContent, ToolAnnotations
 
-from standards_store import FileRow, StandardsStore
+from standards_store import FileRow, StandardsStore, normalize_project_name
 
 # ---------------------------------------------------------------------------
 # Annotations
@@ -149,15 +149,6 @@ def as_str_map(value: object) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 # Project resolution
 # ---------------------------------------------------------------------------
-
-
-def normalize_project_name(name: str) -> str:
-    """Fold case and drop separators, so `my-trip`, `mytrip` and `My_Trip` agree.
-
-    Repo directories and project names drift apart in exactly these ways, and a
-    lookup that misses on a dash reads to the agent as "no standards here".
-    """
-    return "".join(c for c in name.lower() if c not in "-_. ")
 
 
 def match_project_name(names: list[str], wanted: str) -> str | None:

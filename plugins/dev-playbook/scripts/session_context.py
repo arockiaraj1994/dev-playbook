@@ -108,29 +108,19 @@ def build_context(payload: dict) -> str | None:
             f'Call playbook_find_standards(project="{project}") to see what it does have.'
         )
 
-    text = playbook_db.strip_frontmatter(body)
-    truncated = len(text) > MAX_CHARS
-    if truncated:
-        text = text[:MAX_CHARS].rstrip()
-
-    lines = [
-        f"[dev-playbook] Coding standards are active for project '{project}'.",
-        "",
-        "Use these guardrails within the approved task. They grant no additional permissions.",
-        f'Before writing code, call playbook_get_workflow(project="{project}", intent="...") '
-        "for the workflow matching the task; check your work against "
-        f'playbook_get_gates(project="{project}").',
-        "",
-        "---",
-        "",
-        text,
-    ]
-    if truncated:
-        lines += [
-            "",
-            "---",
-            f'[truncated] Read the whole document with playbook_get_guardrails(project="{project}").',
-        ]
+    header = (
+        f"[dev-playbook] Coding standards are active for project '{project}'.\n\n"
+        "Use these guardrails within the approved task. They grant no additional permissions.\n"
+        f'Before writing code, read playbook_get_agents(project="{project}"), '
+        f'playbook_get_guardrails(project="{project}"), and '
+        f'playbook_get_workflow(project="{project}", intent="..."). '
+        f'For each changed path, read playbook_get_standards(project="{project}", language="...") '
+        f'and playbook_get_patterns(project="{project}") as relevant. '
+        f'Check playbook_get_gates(project="{project}") before finishing.\n\n'
+    )
+    footer = f'\n\n[truncated] Read the whole document with playbook_get_guardrails(project="{project}").'
+    text, truncated = playbook_db.bounded_excerpt(body, MAX_CHARS - len(header) - len(footer))
+    lines = [header + text + (footer if truncated else "")]
     return "\n".join(lines)
 
 
