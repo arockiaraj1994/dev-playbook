@@ -11,10 +11,10 @@ Read [Upgrading](#upgrading) before reusing an existing database.
 
 ## Quick start
 
-The v3 candidate is **unpublished**. To run this checkout now, use the
-[source build](#build-from-source). Once the candidate is public, choose
-**one** of the following methods on a trusted machine. They serve the dashboard
-and MCP on loopback port 8420. Existing users should [upgrade](#upgrading)
+The v3 release candidate is published on GHCR. Choose **one** of the following
+methods on a trusted machine. To run this checkout instead, use the
+[source build](#build-from-source). They all serve the dashboard and MCP on
+loopback port 8420. Existing users should [upgrade](#upgrading)
 with the same installation method and volume.
 
 ### Docker
