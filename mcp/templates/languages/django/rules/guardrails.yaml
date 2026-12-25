@@ -1,0 +1,178 @@
+contributes_to: guardrails.md
+section: Django
+
+rules:
+  - id: scope-every-query
+    group: must
+    severity: hard
+    locked: true
+    title: Start every read from what the user may see
+    body: >-
+      A view gets objects only through a selector that takes the user. No
+      `Model.objects.get(pk=...)` in a view. An object outside the scope answers 404.
+    source: OWASP ASVS 5.0 8.2.2
+    help: >-
+      An id in a URL is chosen by the client, so fetching by id alone lets any signed-in
+      user read another customer's record by changing one number. When the query itself
+      starts from the user's scope, forgetting a check returns nothing instead of
+      everything. Answering 404 also avoids confirming that the record exists.
+    example:
+      bad: |
+        invoice = Invoice.objects.get(pk=pk)   # anyone's invoice
+      good: |
+        invoice = get_object_or_404(invoices_for(request.user), pk=pk)
+
+  - id: access-closed-by-default
+    group: must
+    severity: hard
+    locked: true
+    title: Pages are closed unless a rule opens them
+    body: >-
+      Use `LoginRequiredMiddleware`. Each view names the roles it allows, and the
+      service checks again. Hiding a button is not a check.
+    source: OWASP ASVS 5.0 8.2.1, 8.3.1
+    help: >-
+      When every view must remember its own decorator, the one that forgets is public and
+      nothing fails to tell you. Closing everything first turns that mistake into a page
+      nobody can open, which is noticed at once. The second check in the service covers
+      jobs, commands and new pages that reach the same action another way.
+    example:
+      bad: |
+        def payment_approve(request, pk):   # forgot the decorator: public
+            ...
+      good: |
+        # settings: LoginRequiredMiddleware is on
+        @roles_required(Role.ACCOUNTS)
+        def payment_approve(request, pk):
+            services.payment_approve(actor=request.user, payment_id=pk)
+
+  - id: rule-also-in-database
+    group: must
+    severity: hard
+    title: Put rules that must never break in the database
+    body: >-
+      Use `UniqueConstraint` and `CheckConstraint`. A check in Python alone loses when
+      two requests arrive together.
+    source: Django 5.2 docs
+    help: >-
+      Two requests can both look, both see that nothing exists, and both insert. No amount
+      of care in Python closes that gap, because each request reads before the other
+      commits. A constraint is checked by the one place that sees both writes, and it also
+      holds for scripts, bulk loads and manual fixes.
+    example:
+      bad: |
+        if not Payment.objects.filter(order=order).exists():
+            Payment.objects.create(order=order)   # two requests, two payments
+      good: |
+        class Meta:
+            constraints = [
+                models.UniqueConstraint(fields=["order"], name="one_payment_per_order"),
+            ]
+
+  - id: lock-then-read-again
+    group: must
+    severity: hard
+    title: Lock the row, then read and decide
+    body: >-
+      Inside `transaction.atomic()`, take `select_for_update()` on the parent first, in
+      one agreed order. Decide on values read after the lock.
+    source: Django 5.2 docs
+    help: >-
+      A value read before the lock may already be old when the lock is granted, so the
+      decision is made on something that is no longer true. Reading again under the lock
+      closes that gap. One agreed order, parent first, is what stops two transactions from
+      each holding what the other one needs.
+    example:
+      bad: |
+        order = Order.objects.get(id=order_id)
+        if order.is_open:              # may be closed by now
+            with transaction.atomic():
+                order.close()
+      good: |
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(id=order_id)
+            if order.is_open:
+                order.close()
+
+  - id: follow-up-work-is-saved
+    group: must
+    severity: hard
+    title: Save follow-up work in the same transaction
+    body: >-
+      Work that must happen is a row or a queued job written with the change. Use
+      `on_commit()` only for work that may be lost: its failure does not undo the change.
+    source: Django 5.2 docs
+    help: >-
+      `on_commit()` runs after the commit, outside the transaction. If the process stops in
+      between, or the callback fails, the change is saved and the follow-up is gone with no
+      trace. A row or a job written in the same transaction either exists together with the
+      change or not at all, and a worker can retry it.
+    example:
+      bad: |
+        payment.save()
+        transaction.on_commit(lambda: send_to_bank(payment.id))   # lost on a crash
+      good: |
+        with transaction.atomic():
+            payment.save()
+            Outbox.objects.create(kind="send_payment", reference=payment.reference)
+
+  - id: money-is-decimal
+    group: must_not
+    severity: hard
+    title: Never use float for money
+    body: >-
+      Use `Decimal` and `DecimalField`, with one rounding function for the whole project.
+    source: Python decimal docs
+    help: >-
+      A float cannot hold most decimal amounts exactly, so sums drift by a cent and two
+      totals that should match do not. Rounding in several places has the same effect even
+      with `Decimal`, because each place may round at a different step. One type and one
+      function keep every total reproducible.
+    example:
+      bad: |
+        total = 0.1 + 0.2            # 0.30000000000000004
+      good: |
+        total = to_money(Decimal("0.10") + Decimal("0.20"))   # Decimal("0.30")
+
+  - id: no-network-in-transaction
+    group: must_not
+    severity: hard
+    title: No network call inside a transaction
+    body: >-
+      Commit first, call outside, then save the result in a new transaction. A slow call
+      must not hold locks.
+    help: >-
+      A transaction keeps its locks and its database connection until it ends, so one slow
+      service makes unrelated requests wait and can use up every connection. A rollback
+      also cannot take back a call that was already made. Splitting the work in three steps
+      keeps locks short and makes the state of the call visible.
+    example:
+      bad: |
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(id=order_id)
+            gateway.charge(order)      # 30 seconds holding the lock
+            order.mark_paid()
+      good: |
+        claim_payment(order_id)              # transaction 1
+        result = gateway.charge(reference)   # no transaction
+        save_result(order_id, result)        # transaction 2
+
+  - id: no-unsafe-html
+    group: must_not
+    severity: hard
+    title: Never mark outside text as safe HTML
+    body: >-
+      No `mark_safe`, `|safe` or `autoescape off` on text from users, files, AI or other
+      systems.
+    source: Django 5.2 docs
+    help: >-
+      Django escapes template values on its own, and these three switch that off. Text from
+      a file, a scan or an AI answer can contain a script just as a form field can, and it
+      then runs in the browser of the person who reviews it. Use `format_html()` when the
+      HTML is yours and only the values come from outside.
+    example:
+      lang: html
+      bad: |
+        {{ document.extracted_text|safe }}
+      good: |
+        {{ document.extracted_text }}

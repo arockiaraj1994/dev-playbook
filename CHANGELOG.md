@@ -8,6 +8,15 @@ changes after 1.0.0 will bump the **major**.
 
 ## [Unreleased]
 
+### Django template pack
+
+- New `django` pack (Django 5.2, PostgreSQL, htmx) with 38 rules, help and
+  examples: access scope, services and selectors, transactions and locks,
+  migrations, pages and uploads, and tests. It adds a service pattern, a pattern
+  for writes to an outside system, and `verify-django.sh`.
+- Use it together with `python`. Describe the Python component with
+  `layout: existing` so its ports-and-adapters rules are left out.
+
 ### Checkout-aware language templates
 
 - **Generated output changed.** Every rule line now carries its rule ID and

@@ -1,0 +1,11 @@
+id: django
+kind: language
+title: Django
+language: django
+language_version: "5.2"
+template_version: "1.0.0"
+gate: gates/scripts/verify-django.sh
+description: >-
+  Django 5.2 with PostgreSQL, server-rendered pages and htmx. Select it together with
+  Python, and describe the Python component with its existing layout. Python's
+  ports-and-adapters rules are then left out.

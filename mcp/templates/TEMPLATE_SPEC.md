@@ -178,8 +178,8 @@ without help still renders correctly; the affordance is never dead. Write:
   showing. `lang` defaults to the pack's `language`; base-pack rules are
   language-neutral, so they use `text` with pseudocode or shell.
 
-Coverage is enforced per pack: rules in `base`, `java`, `typescript` and `python`
-must all carry `help`. For Go, Kotlin and Rust, locked rules require authored help and an example.
+Coverage is enforced per pack: rules in `base`, `java`, `typescript`, `python`
+and `django` must all carry `help`. For Go, Kotlin and Rust, locked rules require authored help and an example.
 Remaining optional rules continue to use the explicit fallback until examples
 are authored.
 

@@ -1,0 +1,144 @@
+contributes_to: ARCHITECTURE.md
+section: Django
+section_intro: |
+  ### Inside each app
+
+  | Module | Purpose |
+  | --- | --- |
+  | `models.py` | Fields, constraints and small properties. |
+  | `selectors.py` | Reads. Each one takes the user and applies the scope. |
+  | `services.py` | Writes and business rules. The transaction starts here. |
+  | `forms.py` | Input checks and clean values. |
+  | `views.py` | Request in, one service or selector call, response out. |
+  | `tasks.py` | Background jobs. Each one calls a service. |
+
+  Keep the confirmed layout of an existing project. Use this table for new apps.
+
+rules:
+  - id: writes-in-services
+    group: responsibility
+    severity: hard
+    title: Business rules live in services
+    body: >-
+      Not in views, forms, templates, `Model.save()`, managers or signals. A page, a job
+      and a command then follow the same rule.
+    source: HackSoft Django Styleguide
+    help: >-
+      A rule inside a view or a form is reachable only from that page, so the next job or
+      command writes its own copy and the two drift apart. A named function with named
+      arguments can be called from anywhere, tested without a request, and read to learn
+      what the system does.
+    example:
+      bad: |
+        def form_valid(self, form):
+            order = form.save()
+            if order.total > LIMIT:        # the import job skips this rule
+                order.status = "review"
+                order.save()
+      good: |
+        def form_valid(self, form):
+            order_create(actor=self.request.user, **form.cleaned_data)
+
+  - id: reads-in-selectors
+    group: responsibility
+    severity: hard
+    title: Shared reads live in selectors
+    body: >-
+      Lists, reports and exports use the same selector, so they show the same rows.
+    source: HackSoft Django Styleguide
+    help: >-
+      When a page and its export each build their own query, one of them gets the next
+      filter and the other does not. People then see different totals, or an export shows
+      rows the page hides. One function that takes the user and returns a queryset keeps
+      the scope and the filters in one place.
+    example:
+      bad: |
+        orders = Order.objects.filter(branch=user.branch)    # page
+        orders = Order.objects.filter(status="open")         # export: every branch
+      good: |
+        def orders_for(user: User) -> QuerySet[Order]:
+            return Order.objects.filter(branch__in=user.branches.all())
+
+  - id: no-signals-for-business
+    group: dependency
+    severity: hard
+    title: No business rules in signals
+    body: >-
+      A signal hides what happens, and bulk updates skip it. Call the service.
+    source: HackSoft Django Styleguide
+    help: >-
+      Nothing in the code that saves a model shows that a signal will run, so the effect is
+      found only by searching. `QuerySet.update()` and `bulk_create()` never send
+      `post_save`, so the rule silently stops applying the day someone optimises a loop.
+      Signals remain useful for events of apps you do not own, such as a login.
+    example:
+      bad: |
+        @receiver(post_save, sender=Order)
+        def reserve_stock(sender, instance, **kwargs): ...
+      good: |
+        def order_create(*, actor: User, items: list[Item]) -> Order:
+            order = Order.objects.create(created_by=actor)
+            stock_reserve(order=order, items=items)
+            return order
+
+  - id: one-door-to-each-outside-system
+    group: dependency
+    severity: hard
+    title: One module talks to each outside system
+    body: >-
+      Only that module imports the driver or client. Others use its `Protocol`, with a fake
+      for tests.
+    help: >-
+      When several apps import the driver, each one gets its own timeouts, retries and
+      error handling, and tests need the real system. One module makes the calls easy to
+      find, log and switch off. A small interface with a fake lets the rest of the project
+      run and be tested without the outside system.
+    example:
+      bad: |
+        # apps/orders/services.py
+        import oracledb
+      good: |
+        # apps/orders/services.py
+        from apps.erp.client import get_client
+
+  - id: app-imports-are-checked
+    group: dependency
+    severity: hard
+    title: App imports go one way and are checked
+    body: >-
+      Write the allowed directions as import-linter contracts. The gate runs them.
+    source: import-linter docs
+    help: >-
+      Django lets any app import any other, so a rule that lives only in a document is
+      broken by the first convenient import. Two apps that import each other can no longer
+      be changed or tested apart. A contract fails the build on the line that breaks the
+      direction, when it is still cheap to fix.
+    example:
+      lang: toml
+      good: |
+        [[tool.importlinter.contracts]]
+        name = "orders never uses billing"
+        type = "forbidden"
+        source_modules = ["apps.orders"]
+        forbidden_modules = ["apps.billing"]
+
+  - id: settings-read-once
+    group: responsibility
+    severity: hard
+    title: Read the environment only in settings
+    body: >-
+      Code uses `django.conf.settings`. A missing secret stops the start.
+    source: Django 5.2 docs
+    help: >-
+      An `os.environ` lookup inside a view fails on the first request that reaches it, long
+      after the release looked fine. Reading everything in the settings module makes a
+      missing value stop the process at the start, with its name in the error. It also
+      gives tests one place to override.
+    example:
+      bad: |
+        url = os.environ["ERP_URL"]    # inside a service
+      good: |
+        # settings.py
+        ERP_URL = env("ERP_URL")       # stops the start when it is missing
+        # service
+        url = settings.ERP_URL
