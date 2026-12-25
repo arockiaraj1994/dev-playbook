@@ -4,7 +4,7 @@ Dev Playbook keeps coding standards, workflows and verification guidance in
 one SQLite store. Maintainers edit the documents in a dashboard. Coding
 assistants retrieve the relevant standards over MCP.
 
-This branch contains **server 3.0.0rc1** and **plugin 0.5.0-rc.1**. The new
+This branch contains **server 3.0.0rc2** and **plugin 0.5.0-rc.1**. The new
 write contract is incompatible with clients that create projects in one call.
 Shared installations include [built-in OAuth](#oauth-for-shared-mcp-clients).
 Read [Upgrading](#upgrading) before reusing an existing database.
@@ -27,7 +27,7 @@ private file containing `MCP_ADMIN_PASSWORD`.
 docker run -d --name dev-playbook \
   -p 127.0.0.1:8420:3000 -e MCP_LOCAL_CONTAINER=true \
   -v playbook-data:/data --restart unless-stopped \
-  ghcr.io/arockiaraj1994/dev-playbook:3.0.0-rc.1
+  ghcr.io/arockiaraj1994/dev-playbook:3.0.0-rc.2
 ```
 
 ### Docker Compose
@@ -37,7 +37,7 @@ any [optional settings](.env.example) in a private `.env` before startup.
 
 ```bash
 mkdir -p dev-playbook && cd dev-playbook
-curl -fsSLO https://raw.githubusercontent.com/arockiaraj1994/dev-playbook/v3.0.0-rc.1/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/arockiaraj1994/dev-playbook/v3.0.0-rc.2/docker-compose.yml
 docker compose up -d --wait
 ```
 

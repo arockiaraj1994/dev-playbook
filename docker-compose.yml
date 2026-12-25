@@ -19,7 +19,7 @@
 services:
   dev-playbook:
     # Keep the version in sync with mcp/pyproject.toml. Allow digest pins.
-    image: "${PLAYBOOK_IMAGE:-ghcr.io/arockiaraj1994/dev-playbook:3.0.0-rc.1}"
+    image: "${PLAYBOOK_IMAGE:-ghcr.io/arockiaraj1994/dev-playbook:3.0.0-rc.2}"
     container_name: dev-playbook
     restart: unless-stopped
 
