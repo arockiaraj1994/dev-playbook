@@ -1,0 +1,70 @@
+contributes_to: gates/definition-of-done.md
+section: Django
+
+rules:
+  - id: dod-migrations
+    group: mechanical
+    severity: hard
+    title: Migrations are complete and safe
+    body: >-
+      `makemigrations --check` is clean, and the migration linter reports nothing new.
+    source: Django 5.2 docs
+    help: >-
+      A model change without its migration works on the machine where it was made and fails
+      everywhere else. The linter finds changes that break the version still running, such
+      as a new required column without a database default.
+    example:
+      lang: text
+      good: |
+        $ python manage.py makemigrations --check --dry-run
+        $ python manage.py lintmigrations
+
+  - id: dod-imports
+    group: mechanical
+    severity: hard
+    title: Import rules hold
+    body: >-
+      `lint-imports` passes.
+    source: import-linter docs
+    help: >-
+      The contracts are the written form of the architecture, so a failure means that an
+      app now depends on something it should not know. Fix the import. Change the contract
+      only when the direction itself was decided again.
+    example:
+      lang: text
+      bad: |
+        add an ignore_imports line to make the gate pass
+      good: |
+        move the shared type to the app that owns it
+
+  - id: dod-deploy-check
+    group: security
+    severity: hard
+    title: The deployment check is clean
+    body: >-
+      `manage.py check --deploy` on the production settings reports nothing.
+    source: Django 5.2 docs
+    help: >-
+      Development settings hide missing HTTPS, unsafe cookies and debug mode. The command
+      reads the settings you will really run and lists them. Silence a warning only with a
+      written reason, for example when the proxy already sends the header.
+    example:
+      lang: text
+      good: |
+        $ DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py check --deploy
+
+  - id: dod-role-tests
+    group: security
+    severity: hard
+    title: New pages are in the role tests
+    body: >-
+      Each new page, export or file has its rows in the role table.
+    source: OWASP ASVS 5.0 8.2
+    help: >-
+      A new page is where an access check is most often forgotten, because the page works
+      for the person who built it. Adding its rows with the page asks the question at the
+      right time: which roles may open this, and whose data do they see.
+    example:
+      lang: text
+      good: |
+        /orders/export/   branch: own 200, other 404   viewer: 200   customer: 403

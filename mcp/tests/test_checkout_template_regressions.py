@@ -73,7 +73,7 @@ def test_bounded_guidance_across_every_language_combination(monkeypatch):
                     if line.startswith("- **"):
                         assert line in docs[path].splitlines()
             count += 1
-    assert count == 63
+    assert count == 127
 
 
 def test_component_layout_package_and_evidence_are_rendered():
@@ -174,6 +174,47 @@ def test_python_gate_uses_lock_and_strict_type_check(tmp_path):
     assert result.returncode != 0
     assert "run --locked mypy --strict api" in (tmp_path / "commands").read_text()
     assert "pytest" not in (tmp_path / "commands").read_text()
+
+
+def test_django_with_an_existing_python_component_drops_the_layered_rules():
+    result = service.prepare(
+        ["python", "django"],
+        "sample",
+        {"python_package": "sample"},
+        components=[{"language": "python", "root": ".", "layout": "existing"}],
+    )
+    architecture = next(d for d in result.documents if d.relative_path == "ARCHITECTURE.md")
+    assert not any(rid.startswith("python:") for rid in architecture.rule_ids)
+    assert "django:writes-in-services" in architecture.rule_ids
+    assert not any("Python uses existing layout" in w for w in result.selection_warnings)
+
+
+def django_project(tmp_path: Path, uv: str) -> None:
+    (tmp_path / "manage.py").touch()
+    (tmp_path / "uv.lock").touch()
+    stub(
+        tmp_path / "bin/uv",
+        f'printf "%s|%s\\n" "${{DJANGO_SETTINGS_MODULE:-}}" "$*" >> commands; {uv}',
+    )
+
+
+def test_django_gate_checks_production_settings_before_tests(tmp_path, monkeypatch):
+    monkeypatch.delenv("DJANGO_SETTINGS_MODULE", raising=False)
+    monkeypatch.setenv("DJANGO_PRODUCTION_SETTINGS", "config.prod")
+    django_project(tmp_path, '[[ "$*" != *deploy* ]]')
+    assert run_gate(tmp_path, "django").returncode != 0
+    commands = (tmp_path / "commands").read_text()
+    assert "config.prod|run --locked python manage.py check --deploy" in commands
+    assert "|run --locked python manage.py makemigrations --check" in commands
+    assert "pytest" not in commands
+
+
+def test_django_gate_needs_the_production_settings_name(tmp_path, monkeypatch):
+    monkeypatch.delenv("DJANGO_PRODUCTION_SETTINGS", raising=False)
+    django_project(tmp_path, "true")
+    result = run_gate(tmp_path, "django")
+    assert result.returncode != 0 and "Pending" in result.stderr
+    assert not (tmp_path / "commands").exists()
 
 
 def test_typescript_gate_checks_types_before_bundling(tmp_path):

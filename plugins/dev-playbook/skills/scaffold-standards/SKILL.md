@@ -33,10 +33,15 @@ signal:
 | `typescript` | `tsconfig.json`, `package.json` with TS deps |
 | `go` | `go.mod` |
 | `rust` | `Cargo.toml` |
+| `django` | `manage.py`, or `django` in the Python dependencies |
 
 A repo can have several; pass them all. Ignore languages that appear only in
 build scripts or CI config - a `.py` hook in a Java repo does not make it a
 Python project.
+
+`django` is an add-on for `python`: pass both. Describe the Python component with
+`layout="existing"`, so its ports-and-adapters rules are left out, and do not add a
+separate `django` component.
 
 ## 3. Read the catalog
 

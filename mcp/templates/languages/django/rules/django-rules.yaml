@@ -1,0 +1,416 @@
+doc: languages/django/rules.md
+label: Django and PostgreSQL
+merge: by-group
+title: Django rules - {{project}}
+description: Data, migrations, pages and tests in Django for {{project}}.
+tags: [django, postgresql, testing]
+intro: |
+  Read this before changing models, services, pages, migrations or tests.
+groups:
+  - id: data
+    title: Data and transactions
+  - id: migration
+    title: Migrations
+  - id: page
+    title: Pages and files
+  - id: test
+    title: Tests
+rules:
+  - id: custom-user-first
+    group: data
+    severity: hard
+    title: Create the custom user model before migrating
+    body: >-
+      Set `AUTH_USER_MODEL` before the first migration. Changing it later is possible but
+      complex.
+    source: Django 5.2 docs
+    help: >-
+      Every foreign key to a user points at the table chosen in the first migration.
+      Replacing it later means rewriting those keys and the migration history by hand on a
+      live database. A small subclass of `AbstractUser` costs nothing on the first day and
+      leaves room for changes.
+    example:
+      good: |
+        class User(AbstractUser):
+            pass
+
+        # settings.py
+        AUTH_USER_MODEL = "access.User"
+
+  - id: full-clean-before-save
+    group: data
+    severity: hard
+    title: Services call full_clean() before save()
+    body: >-
+      `save()` does not run validation. `full_clean()` also checks the model constraints.
+    source: Django 5.2 docs
+    help: >-
+      Model validation runs by itself only for a ModelForm. A service, a job or an import
+      that calls `save()` directly stores blank or invalid values without an error. Calling
+      `full_clean()` first gives a clear message for each field, and the database constraint
+      stays as the last line of defence.
+    example:
+      bad: |
+        Customer(email="not an email").save()    # stored
+      good: |
+        customer = Customer(email=email)
+        customer.full_clean()
+        customer.save()
+
+  - id: bulk-skips-save
+    group: data
+    severity: hard
+    title: Bulk writes skip save() and signals
+    body: >-
+      After `bulk_create()` or `QuerySet.update()`, write the audit record and other effects
+      yourself.
+    source: Django 5.2 docs
+    help: >-
+      Bulk methods go straight to SQL, so a custom `save()`, `auto_now` on `update()` and
+      every signal are skipped. The rows change and the history shows nothing. Put the bulk
+      write and its audit records in one service, in one transaction.
+    example:
+      bad: |
+        orders.update(status="closed")     # no audit, updated_at unchanged
+      good: |
+        with transaction.atomic():
+            ids = list(orders.values_list("id", flat=True))
+            Order.objects.filter(id__in=ids).update(status="closed", updated_at=now)
+            audit_many(actor=actor, action="order.close", ids=ids)
+
+  - id: catch-outside-atomic
+    group: data
+    severity: hard
+    title: Catch database errors around atomic(), not inside
+    body: >-
+      After an error inside the block, more queries fail.
+    source: Django 5.2 docs
+    help: >-
+      PostgreSQL refuses every further query in a transaction that has failed, so code that
+      catches the error inside the block fails again on the next line with a confusing
+      message. It can also hide from Django that it must roll back. Put the `try` around
+      the block, or around a nested `atomic()`.
+    example:
+      bad: |
+        with transaction.atomic():
+            try:
+                claim.save()
+            except IntegrityError:
+                log_duplicate()        # TransactionManagementError
+      good: |
+        try:
+            with transaction.atomic():
+                claim.save()
+        except IntegrityError:
+            log_duplicate()
+
+  - id: lock-only-what-you-need
+    group: data
+    severity: soft
+    title: Limit the lock to the rows you change
+    body: >-
+      Use `of=("self",)` so related rows stay free, and `no_key=True` when only non-key
+      fields change.
+    source: Django 5.2 docs
+    help: >-
+      With `select_related()`, `select_for_update()` locks the joined rows too, so work on
+      one order can block everyone who uses the same customer. `of=("self",)` keeps the lock
+      on the row you change. On PostgreSQL, `no_key=True` still lets others add rows that
+      refer to it.
+    example:
+      bad: |
+        Order.objects.select_related("customer").select_for_update()
+        # locks the customer as well
+      good: |
+        Order.objects.select_related("customer").select_for_update(of=("self",))
+
+  - id: time-with-zone
+    group: data
+    severity: hard
+    title: Store moments with a time zone
+    body: >-
+      Keep `USE_TZ` on and use `timezone.now()`. Turn a moment into a business date in the
+      business time zone.
+    source: PostgreSQL wiki
+    help: >-
+      A time without a zone means something different on each server. A date taken from UTC
+      is also the wrong day for part of every night, which moves work into the wrong day or
+      month. Store the moment, and choose the zone only when you need a date.
+    example:
+      bad: |
+        work_date = datetime.now().date()       # the server's zone
+      good: |
+        work_date = timezone.localdate(timezone.now(), BUSINESS_ZONE)
+
+  - id: half-open-ranges
+    group: data
+    severity: hard
+    title: Use start <= x < end for time ranges
+    body: >-
+      `BETWEEN` and `__range` include the end, so a row at midnight is counted twice.
+    source: PostgreSQL wiki
+    help: >-
+      Two periods that share an end point both include it, so a row at exactly midnight
+      appears in both reports. Ending at 23:59:59 loses the last fraction of a second
+      instead. With an excluded end, each period starts where the last one stopped and no
+      row is lost or counted twice.
+    example:
+      bad: |
+        Order.objects.filter(created_at__range=(start, end))
+      good: |
+        Order.objects.filter(created_at__gte=start, created_at__lt=end)
+
+  - id: not-exists-over-not-in
+    group: data
+    severity: soft
+    title: Use NOT EXISTS, not NOT IN
+    body: >-
+      One NULL in the list makes `NOT IN` return nothing. In the ORM, use `~Exists()`.
+    source: PostgreSQL wiki
+    help: >-
+      SQL cannot say that a value differs from NULL, so one empty value in the subquery
+      removes every row from the result and no error appears. PostgreSQL also plans it badly
+      for large lists. `NOT EXISTS` asks the question you meant.
+    example:
+      bad: |
+        Customer.objects.exclude(id__in=Order.objects.values("customer_id"))
+      good: |
+        Customer.objects.filter(~Exists(Order.objects.filter(customer=OuterRef("pk"))))
+
+  - id: migration-never-edited
+    group: migration
+    severity: hard
+    title: Never change a merged migration
+    body: >-
+      Add a new one. `makemigrations --check` must be clean.
+    source: Django 5.2 docs
+    help: >-
+      Django records only the name of a migration it has run. A database that already ran
+      the old text never runs the new one, so two databases with the same history end up
+      with different tables. A new migration reaches every database.
+    example:
+      lang: text
+      bad: |
+        edit 0007_add_status.py after it was merged
+      good: |
+        add 0008_status_not_null.py
+
+  - id: migration-old-models
+    group: migration
+    severity: hard
+    title: Data migrations use apps.get_model()
+    body: >-
+      Do not import models or services. The old model has no custom methods or `save()`.
+      Keep data and schema changes in separate migrations.
+    source: Django 5.2 docs
+    help: >-
+      An imported model is today's model, while the table is still the one from that point
+      in history. The migration works now and fails for the next person who starts from an
+      empty database. `apps.get_model()` gives the model as it was, without your methods.
+    example:
+      bad: |
+        from apps.orders.models import Order       # today's fields
+      good: |
+        def forwards(apps, schema_editor):
+            Order = apps.get_model("orders", "Order")
+            Order.objects.filter(status="").update(status="open")
+
+  - id: migration-safe-on-live
+    group: migration
+    severity: hard
+    title: Migrations must be safe on a live table
+    body: >-
+      Add first, remove in a later release. Build large indexes concurrently. Add
+      constraints as NOT VALID, then validate. Set a lock timeout.
+    source: squawk
+    help: >-
+      Some changes lock the whole table while they check or build, and every request waits
+      behind them. Removing a column that the running version still reads breaks it until
+      the release is complete. Small steps keep the old and the new version working side by
+      side.
+    example:
+      bad: |
+        migrations.AddIndex("order", models.Index(fields=["created_at"], name="order_created"))
+      good: |
+        class Migration(migrations.Migration):
+            atomic = False
+            operations = [
+                AddIndexConcurrently(
+                    "order", models.Index(fields=["created_at"], name="order_created")
+                ),
+            ]
+
+  - id: change-only-by-post
+    group: page
+    severity: hard
+    title: GET never changes data
+    body: >-
+      Changes use POST with the CSRF token. For htmx, put the token in `hx-headers` on
+      `body`.
+    source: django-htmx docs
+    help: >-
+      Browsers, link previews and crawlers follow links without asking, so a link that
+      changes data runs by accident. Django checks the CSRF token only for unsafe methods,
+      so another site can trigger a GET in the user's name. One `hx-headers` on `body`
+      covers every htmx request.
+    example:
+      lang: html
+      bad: |
+        <a href="/orders/7/cancel/">Cancel</a>
+      good: |
+        <body hx-headers='{"x-csrftoken": "{{ csrf_token }}"}'>
+        <button hx-post="/orders/7/cancel/">Cancel</button>
+
+  - id: strict-csp
+    group: page
+    severity: hard
+    title: Keep the content security policy strict
+    body: >-
+      No inline scripts, `hx-on` or `js:` values. They need unsafe settings.
+    source: htmx docs
+    help: >-
+      A strict policy stops an injected script from running even when an escape was missed.
+      htmx needs `unsafe-eval` only for event filters, `hx-on` and values that start with
+      `js:`, so avoiding those keeps the policy intact. Put small behaviour in a script
+      file served by the project.
+    example:
+      lang: html
+      bad: |
+        <button hx-on:click="toggle()">Show</button>
+      good: |
+        <button data-toggle="details">Show</button>
+        <script src="{% static 'js/toggle.js' %}" defer></script>
+
+  - id: upload-checked
+    group: page
+    severity: hard
+    title: Check uploaded files by content
+    body: >-
+      Check the real type, size and page count. Give the file a new name, keep it private
+      and serve it through a view that checks access.
+    source: OWASP File Upload Cheat Sheet
+    help: >-
+      The name and the content type come from the sender and prove nothing. A very large or
+      deeply nested file can also stop the worker that opens it. A public link keeps working
+      after the user loses access, so the check belongs in the view that serves the file.
+    example:
+      bad: |
+        if upload.content_type == "application/pdf":    # chosen by the sender
+            storage.save(upload.name, upload)
+      good: |
+        kind = detect_type(upload)          # reads the first bytes
+        if kind not in ALLOWED or upload.size > MAX_BYTES:
+            raise ValidationError("Upload a PDF, JPG or PNG file up to 20 MB.")
+        private_storage.save(f"{uuid4()}.{kind.extension}", upload)
+
+  - id: lists-are-paged
+    group: page
+    severity: soft
+    title: Page long lists and test their query count
+    body: >-
+      Use `select_related()` or `prefetch_related()`. A test fixes the number of queries.
+    source: Django 5.2 docs
+    help: >-
+      A template that reads a related object in a loop runs one query for each row, which is
+      invisible with three rows and very slow with three thousand. A test that fixes the
+      number of queries fails as soon as somebody adds one more field to the row.
+    example:
+      bad: |
+        orders = orders_for(user)           # {{ order.customer.name }}: N queries
+      good: |
+        orders = orders_for(user).select_related("customer")
+
+        with django_assert_num_queries(3):
+            client.get("/orders/")
+
+  - id: test-on-postgresql
+    group: test
+    severity: hard
+    title: Test on the PostgreSQL version you run
+    body: >-
+      Not on SQLite: it ignores row locks.
+    source: Django 5.2 docs
+    help: >-
+      SQLite accepts `select_for_update()` and does nothing, and it differs in types,
+      constraints and concurrency. A test that passes there says little about production.
+      Use the same major version in tests, in CI and on the server.
+    example:
+      lang: yaml
+      good: |
+        services:
+          postgres:
+            image: postgres:18
+
+  - id: test-role-matrix
+    group: test
+    severity: hard
+    title: Test every role on every page
+    body: >-
+      Each page, export and file has a table test: role, own data or other data, expected
+      answer. A new page without it fails.
+    source: OWASP ASVS 5.0 8.2
+    help: >-
+      Access mistakes are usually a missing check, and nobody writes a test for a check they
+      forgot. A table with one row for each role makes the gap visible. A test that walks
+      the URL patterns and fails for a page that is not in the table keeps it complete.
+    example:
+      good: |
+        @pytest.mark.parametrize(
+            ("role", "owner", "status"),
+            [("branch", "own", 200), ("branch", "other", 404), ("viewer", "own", 200)],
+        )
+        def test_order_page(client, role, owner, status): ...
+
+  - id: test-two-at-once
+    group: test
+    severity: hard
+    title: Test two requests at the same time
+    body: >-
+      For each rule that protects money or state, use two connections in
+      `TransactionTestCase`. Test both orders and a rollback.
+    source: Django 5.2 docs
+    help: >-
+      A normal test runs one step after another, so it can never show a race. `TestCase`
+      also wraps everything in one transaction, which hides missing locks. With two
+      connections and a real commit you can hold one, start the other, and check what is
+      stored at the end.
+    example:
+      good: |
+        class ApproveTwice(TransactionTestCase):
+            def test_only_one_payment(self):
+                run_in_two_threads(lambda: payment_approve(actor=user, order_id=order.id))
+                self.assertEqual(Payment.objects.count(), 1)
+
+  - id: test-commit-callbacks
+    group: test
+    severity: soft
+    title: Run commit callbacks in tests
+    body: >-
+      `TestCase` never commits. Use `captureOnCommitCallbacks(execute=True)`.
+    source: Django 5.2 docs
+    help: >-
+      Each `TestCase` runs inside a transaction that is rolled back, so `on_commit()`
+      callbacks never run and a broken one still passes. The context manager runs them when
+      the block ends, without the cost of a real commit.
+    example:
+      good: |
+        with self.captureOnCommitCallbacks(execute=True):
+            order_create(actor=user, items=items)
+        self.assertEqual(len(mail.outbox), 1)
+
+  - id: test-same-for-fake
+    group: test
+    severity: hard
+    title: Run the same tests on the fake and real client
+    body: >-
+      Include a lost answer, a late answer and a refusal.
+    help: >-
+      A fake that is kinder than the real system makes every other test pass for the wrong
+      reason. Running one set of tests against both shows where they differ. The unclear
+      cases matter most: the request may have worked although no answer came back.
+    example:
+      good: |
+        @pytest.fixture(params=["fake", pytest.param("real", marks=pytest.mark.contract)])
+        def erp(request): ...
+
+        def test_same_reference_is_sent_once(erp): ...
