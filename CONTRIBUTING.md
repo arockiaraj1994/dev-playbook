@@ -36,12 +36,12 @@ repository root. The smoke test uses a random loopback port.
 docker compose -f docker-compose.yml -f docker-compose.build.yml config --quiet
 docker build -t dev-playbook:ci .
 bash scripts/smoke_image.sh dev-playbook:ci
-python3 scripts/image_tags.py v3.0.0-rc.1
+python3 scripts/image_tags.py v3.0.0-rc.2
 ```
 
 1. Match the server version in `mcp/pyproject.toml`, `mcp/uv.lock` and
    `mcp/server.py`. Update the Compose pin and installation examples. Python
-   `3.0.0rc1` maps to Git tag `v3.0.0-rc.1` and image tag `3.0.0-rc.1`.
+   `3.0.0rc2` maps to Git tag `v3.0.0-rc.2` and image tag `3.0.0-rc.2`.
 2. Before an approved release, confirm the **CI** workflow is enabled and
    allowed to write packages. A server tag push runs the existing checks first.
    Pull requests, plugin tags and branch pushes cannot publish images.
@@ -59,7 +59,7 @@ python3 scripts/image_tags.py v3.0.0-rc.1
    in a fresh directory. Update the README availability notice once verified.
 
 ```bash
-image=ghcr.io/arockiaraj1994/dev-playbook:3.0.0-rc.1
+image=ghcr.io/arockiaraj1994/dev-playbook:3.0.0-rc.2
 docker --config "$(mktemp -d)" pull "$image"
 docker buildx imagetools inspect "$image"
 ```

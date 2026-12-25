@@ -8,6 +8,11 @@ changes after 1.0.0 will bump the **major**.
 
 ## [Unreleased]
 
+### Server 3.0.0rc2
+
+- Second release candidate. It adds the Django template pack and the
+  checkout-aware language templates described below.
+
 ### Django template pack
 
 - New `django` pack (Django 5.2, PostgreSQL, htmx) with 38 rules, help and
